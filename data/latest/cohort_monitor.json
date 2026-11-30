@@ -1,6 +1,6 @@
 {
  "contract_version": "cohort_monitor_v1",
- "generated_at": "2026-11-30T12:01:48+08:00",
+ "generated_at": "2026-11-30T23:45:05+08:00",
  "title": "每日滚动分组 · 前瞻监控",
  "honesty_banner": "前瞻监控 · 仅研究观察 · 非买入建议。每个官方信号日 D 按绿地因子 comp_rank_ew6 新开一组，D 之后第 1 个交易日（E1）开盘入场、持有至 E5 收盘，扣 0.3% 往返成本；只统计信号在 E1 开盘前入账的组，不回补。已结算组数达预注册 120 组之前不下结论（60 组时出一次只报告不判定的中期快照）。",
  "research_only": true,
@@ -16,45 +16,45 @@
  },
  "status": "ok",
  "spec_hash": "70f0e2009fa1508e",
- "as_of": "20261127",
+ "as_of": "20261130",
  "first_signal": "20261022",
- "last_signal": "20261127",
- "ledger_cohorts": 16,
- "official_cohorts": 16,
+ "last_signal": "20261130",
+ "ledger_cohorts": 17,
+ "official_cohorts": 17,
  "late_excluded": [],
  "matured": {
-  "h1": 15,
-  "h5": 11
+  "h1": 16,
+  "h5": 12
  },
  "stats": {
   "h1": {
    "cohort_top20": {
-    "cohorts": 15,
-    "mean_net": 0.003122,
-    "mean_excess": -0.000974,
-    "hit_excess": 0.466667,
-    "nw_t_excess": -0.29601,
+    "cohorts": 16,
+    "mean_net": 0.003648,
+    "mean_excess": -0.002266,
+    "hit_excess": 0.4375,
+    "nw_t_excess": -0.680794,
     "nw_lag": 0
    },
    "cohort_top100": {
-    "cohorts": 15,
-    "mean_net": 0.002679,
-    "mean_excess": -0.001418,
-    "hit_excess": 0.466667,
-    "nw_t_excess": -0.429583,
+    "cohorts": 16,
+    "mean_net": 0.003209,
+    "mean_excess": -0.002706,
+    "hit_excess": 0.4375,
+    "nw_t_excess": -0.811206,
     "nw_lag": 0
    },
    "cohort_avoid70": {
-    "cohorts": 15,
-    "mean_net": 0.002974,
-    "mean_excess": -0.001123,
-    "hit_excess": 0.333333,
-    "nw_t_excess": -1.049002,
+    "cohorts": 16,
+    "mean_net": 0.004363,
+    "mean_excess": -0.001552,
+    "hit_excess": 0.3125,
+    "nw_t_excess": -1.429181,
     "nw_lag": 0
    },
    "bench_ew": {
-    "cohorts": 15,
-    "mean_net": 0.004096,
+    "cohorts": 16,
+    "mean_net": 0.005915,
     "mean_excess": null,
     "hit_excess": null,
     "nw_t_excess": null,
@@ -63,32 +63,32 @@
   },
   "h5": {
    "cohort_top20": {
-    "cohorts": 11,
-    "mean_net": -0.007629,
-    "mean_excess": -0.006428,
-    "hit_excess": 0.363636,
-    "nw_t_excess": -0.781703,
+    "cohorts": 12,
+    "mean_net": -0.005441,
+    "mean_excess": -0.008245,
+    "hit_excess": 0.333333,
+    "nw_t_excess": -0.993202,
     "nw_lag": 4
    },
    "cohort_top100": {
-    "cohorts": 11,
-    "mean_net": -0.006016,
-    "mean_excess": -0.004814,
-    "hit_excess": 0.363636,
-    "nw_t_excess": -0.707965,
+    "cohorts": 12,
+    "mean_net": -0.004161,
+    "mean_excess": -0.006965,
+    "hit_excess": 0.333333,
+    "nw_t_excess": -0.978886,
     "nw_lag": 4
    },
    "cohort_avoid70": {
-    "cohorts": 11,
-    "mean_net": -0.004905,
-    "mean_excess": -0.003703,
-    "hit_excess": 0.272727,
-    "nw_t_excess": -1.529772,
+    "cohorts": 12,
+    "mean_net": -0.001853,
+    "mean_excess": -0.004656,
+    "hit_excess": 0.25,
+    "nw_t_excess": -1.638234,
     "nw_lag": 4
    },
    "bench_ew": {
-    "cohorts": 11,
-    "mean_net": -0.001201,
+    "cohorts": 12,
+    "mean_net": 0.002803,
     "mean_excess": null,
     "hit_excess": null,
     "nw_t_excess": null,
@@ -98,14 +98,14 @@
  },
  "verdict": {
   "status": "insufficient_sample",
-  "cohorts": 11,
+  "cohorts": 12,
   "required": 120,
-  "message": "cohort_top100 已结算 T+5 官方组 11/120，未达预注册样本量，不下结论"
+  "message": "cohort_top100 已结算 T+5 官方组 12/120，未达预注册样本量，不下结论"
  },
  "regime_h5": {
   "up": {
-   "cohorts": 5,
-   "mean_excess": -0.022538
+   "cohorts": 6,
+   "mean_excess": -0.023885
   },
   "down": {
    "cohorts": 6,
@@ -179,6 +179,12 @@
    "sleeve_nav": 0.986033,
    "bench_nav": 0.995159,
    "excess": -0.009125
+  },
+  {
+   "date": "20261130",
+   "sleeve_nav": 0.989228,
+   "bench_nav": 1.004267,
+   "excess": -0.015039
   }
  ],
  "blocked": {
@@ -193,8 +199,8 @@
    5000000.0
   ],
   "mean_net_after_impact": {
-   "1000000": -0.007554,
-   "5000000": -0.009456
+   "1000000": -0.005717,
+   "5000000": -0.00764
   }
  },
  "spec": {
@@ -317,13 +323,19 @@
    "cohort_top100": 0.036214,
    "cohort_avoid70": 0.05734,
    "bench_ew": 0.078428
+  },
+  {
+   "signal_date": "20261123",
+   "entry": "20261124",
+   "exit": "20261130",
+   "window": "20261123 → 20261124～20261130",
+   "cohort_top20": 0.018625,
+   "cohort_top100": 0.016237,
+   "cohort_avoid70": 0.031714,
+   "bench_ew": 0.046856
   }
  ],
  "pending": [
-  {
-   "signal_date": "20261123",
-   "window_start": "20261124"
-  },
   {
    "signal_date": "20261124",
    "window_start": "20261125"
@@ -338,6 +350,10 @@
   },
   {
    "signal_date": "20261127",
+   "window_start": "20261130"
+  },
+  {
+   "signal_date": "20261130",
    "window_start": null
   }
  ]
