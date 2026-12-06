@@ -548,4 +548,146 @@ test('Core7P：holdings:[null]/错 schema 安全降级并展示原因；Core7P �
   assert.ok(hMarket.includes('&lt;svg onload=ss()&gt;'));
 });
 
+test('Core7P：matched_window（ok / warming_up）、overnight_overlay（命中 / 0 命中 / 不可用）、持仓排雷徽章与全字段 XSS 转义', () => {
+  const ew = JSON.parse(readFileSync(join(ROOT, 'tests/fixtures/v5-ew6/ew6_today_state.json'), 'utf-8'));
+
+  // 1) matched_window = ok + overnight_overlay flagged > 0 + avoid_q02 / avoid_q05 / unexpected risk string
+  const okDoc = c7pDoc({
+    matched_window: {
+      status: 'ok',
+      sessions: 2,
+      from_date: '20261203',
+      to_date: '20261204',
+      top25_net_pct: -3.83,
+      native_10_30_net_pct: -3.03,
+      ew6_retain_net_pct: -1.86,
+      bench_ew_pct: -3.76,
+      top25_excess_pct: -0.06,
+      unaligned_bench_sessions: 6,
+      note: '仅统计 5 个交错子账本全部建仓后的同日期对齐净值（9.6bp 单边成本），剔除建仓预热期错位基准'
+    },
+    overnight_overlay: {
+      available: true,
+      signal_date: '20261204',
+      flagged_q05_count: 2,
+      flagged_q02_count: 1,
+      flagged_codes: ['600100.SH', '600101.SH'],
+      execution_rule: '尾盘 G1 微观排雷门（14:47 产出）：命中 q05/q02 的新开仓标的建议暂缓追买；T+1 开盘高开超 +3.0% 建议勿盲目追高'
+    }
+  });
+  okDoc.holdings[0].overnight_risk = 'avoid_q02';
+  okDoc.holdings[1].overnight_risk = 'avoid_q05';
+  okDoc.holdings[2].overnight_risk = 'custom_gate_flag';
+  okDoc.holdings[3].overnight_risk = null;
+
+  const hOk = VIEWS.today({ ...demo, ew6Today: ew, core7pToday: okDoc }, ctx('today'));
+  clean(hOk, 'core7p matched_window ok + overnight hit');
+  assert.ok(hOk.includes('同窗口对齐净值（2 日 20261203–20261204，扣 9.6bp）：精选池'));
+  for (const s of ['-3.83%', '宽基10/30', '-3.03%', '同窗口全池基准', '-3.76%', '超额', '-0.06%', '-1.86%', '剔除建仓预热期错位基准']) {
+    assert.ok(hOk.includes(s), `matched_window ok 缺少: ${s}`);
+  }
+  assert.ok(hOk.includes('⚠️ 尾盘微观排雷命中 2 只（其中极高危 q02 1 只）'));
+  assert.ok(hOk.includes('600100.SH') && hOk.includes('600101.SH'));
+  assert.ok(hOk.includes('尾盘 G1 微观排雷门（14:47 产出）'));
+  assert.ok(hOk.includes('尾盘高危 q02') && hOk.includes('尾盘警惕 q05') && hOk.includes('custom_gate_flag'));
+
+  // 2) matched_window = warming_up + overnight_overlay flagged == 0
+  const warmDoc = c7pDoc({
+    matched_window: {
+      status: 'warming_up',
+      sessions: 0,
+      unaligned_bench_sessions: 4,
+      note: '5 个交错子账本建仓预热中（满 5 个交易日后开始同窗口对齐统计）'
+    },
+    overnight_overlay: {
+      available: true,
+      signal_date: '20261204',
+      flagged_q05_count: 0,
+      flagged_q02_count: 0,
+      flagged_codes: [],
+      execution_rule: '尾盘 G1 微观排雷门（14:47 产出）：命中 q05/q02 的新开仓标的建议暂缓追买；T+1 开盘高开超 +3.0% 建议勿盲目追高'
+    }
+  });
+  const hWarm = VIEWS.today({ ...demo, ew6Today: ew, core7pToday: warmDoc }, ctx('today'));
+  clean(hWarm, 'core7p warming_up + 0 hit');
+  assert.ok(hWarm.includes('5 个交错子账本建仓预热中（满 5 个交易日后开始同窗口对齐统计）'));
+  assert.ok(hWarm.includes('未对齐全池基准已记 4 日'));
+  assert.ok(hWarm.includes('尾盘微观排雷 0 命中 ✓'));
+  assert.ok(!hWarm.includes('⚠️ 尾盘微观排雷命中'));
+
+  // 3) overnight_overlay available == false
+  const unavailOvDoc = c7pDoc({
+    overnight_overlay: {
+      available: false,
+      signal_date: null,
+      flagged_q05_count: 0,
+      flagged_q02_count: 0,
+      flagged_codes: [],
+      execution_rule: 'T+1 开盘高开超 +3.0% 建议暂缓追高'
+    }
+  });
+  const hOvOff = VIEWS.today({ ...demo, ew6Today: ew, core7pToday: unavailOvDoc }, ctx('today'));
+  clean(hOvOff, 'core7p overnight unavailable');
+  assert.ok(hOvOff.includes('尾盘排雷未就绪') && hOvOff.includes('T+1 开盘高开超 +3.0% 建议暂缓追高'));
+  assert.ok(!hOvOff.includes('尾盘微观排雷 0 命中 ✓') && !hOvOff.includes('⚠️ 尾盘微观排雷命中'));
+
+  // 4) XSS escaping on ALL new fields (matched_window ok/warming_up, overnight_overlay available/unavailable, overnight_risk)
+  const xssOk = c7pDoc({
+    matched_window: {
+      status: 'ok',
+      sessions: '<script>sess()</script>',
+      from_date: '"><img src=x onerror=fd()>',
+      to_date: '<svg onload=td()>',
+      top25_net_pct: '<script>p1()</script>',
+      native_10_30_net_pct: -3.03,
+      bench_ew_pct: -3.76,
+      top25_excess_pct: -0.06,
+      note: '<b onmouseover=mwn()>mwn</b>'
+    },
+    overnight_overlay: {
+      available: true,
+      flagged_q05_count: '<script>q5()</script>',
+      flagged_q02_count: '<img src=x onerror=q2()>',
+      flagged_codes: ['"><svg onload=fc()>'],
+      execution_rule: '<script>er1()</script>'
+    }
+  });
+  xssOk.holdings[0].overnight_risk = '<script>rk1()</script>';
+  xssOk.holdings[1].overnight_risk = '"><img src=x onerror=rk2()>';
+  const hXss1 = VIEWS.today({ ...demo, ew6Today: ew, core7pToday: xssOk }, ctx('today'));
+  assert.ok(!/<script|<img|<svg|<b |"><b|"><svg|"><img/.test(hXss1), 'matched_window(ok)/overnight_overlay/overnight_risk XSS 必须全部转义');
+  for (const escaped of [
+    '&lt;script&gt;sess()&lt;/script&gt;',
+    '&quot;&gt;&lt;img src=x onerror=fd()&gt;',
+    '&lt;svg onload=td()&gt;',
+    '&lt;b onmouseover=mwn()&gt;mwn&lt;/b&gt;',
+    '&lt;script&gt;q5()&lt;/script&gt;',
+    '&lt;img src=x onerror=q2()&gt;',
+    '&quot;&gt;&lt;svg onload=fc()&gt;',
+    '&lt;script&gt;er1()&lt;/script&gt;',
+    '&lt;script&gt;rk1()&lt;/script&gt;',
+    '&quot;&gt;&lt;img src=x onerror=rk2()&gt;'
+  ]) {
+    assert.ok(hXss1.includes(escaped), `缺少转义片段: ${escaped}`);
+  }
+
+  const xssWarm = c7pDoc({
+    matched_window: {
+      status: 'warming_up',
+      sessions: 0,
+      unaligned_bench_sessions: '<script>ub()</script>',
+      note: '"><img src=x onerror=wn()>'
+    },
+    overnight_overlay: {
+      available: false,
+      execution_rule: '<svg onload=er2()>'
+    }
+  });
+  const hXss2 = VIEWS.today({ ...demo, ew6Today: ew, core7pToday: xssWarm }, ctx('today'));
+  assert.ok(!/<script|<img|<svg|<b |"><b|"><img/.test(hXss2), 'matched_window(warming_up)/overnight_overlay(false) XSS 必须全部转义');
+  assert.ok(hXss2.includes('&lt;script&gt;ub()&lt;/script&gt;'));
+  assert.ok(hXss2.includes('&quot;&gt;&lt;img src=x onerror=wn()&gt;'));
+  assert.ok(hXss2.includes('&lt;svg onload=er2()&gt;'));
+});
+
 process.on('exit', () => console.log(`\n${passed} passed${process.exitCode ? ', FAILURES above' : ''}`));

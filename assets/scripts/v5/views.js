@@ -132,6 +132,47 @@ function core7pDegraded(m) {
   return `<div class="c7p-banner warn" role="alert"><strong>数据降级</strong>${badge('覆盖率不足', 'warn')}<span>真扣非覆盖 ${pc(c.qarp_real_dedt_cov)}、应计质量覆盖 ${pc(c.acc_real_cov)}（阈值 90%）、非金融现金流覆盖 ${pc(c.ocf_nonfin_cov)}（阈值 85%）${ps.length ? `；降级支柱：${esc(ps.join('、'))}` : ''}。部分名次依赖回退/推算口径，请降低对排序的信任。</span></div>`;
 }
 
+function core7pMatchedWindow(m) {
+  const mw = m.doc?.matched_window;
+  if (!mw || typeof mw !== 'object') return '';
+  const hasSessions = Number.isFinite(+mw.sessions) ? +mw.sessions > 0 : Boolean(mw.sessions);
+  if (mw.status === 'ok' && hasSessions) {
+    const ew6Part = mw.ew6_retain_net_pct !== null && mw.ew6_retain_net_pct !== undefined ? ` · EW6留存15/30 ${pct(mw.ew6_retain_net_pct)}` : '';
+    const notePart = mw.note ? ` ${esc(mw.note)}` : '';
+    return `<div class="c7p-banner info"><strong>同窗口对齐净值</strong>${badge(`${mw.sessions} 日对齐`, 'info')}<span>同窗口对齐净值（${esc(mw.sessions)} 日 ${esc(mw.from_date)}–${esc(mw.to_date)}，扣 9.6bp）：精选池 ${pct(mw.top25_net_pct)} · 宽基10/30 ${pct(mw.native_10_30_net_pct)} · 同窗口全池基准 ${pct(mw.bench_ew_pct)}（超额 ${pct(mw.top25_excess_pct)}）${ew6Part}。${notePart}</span></div>`;
+  }
+  if (mw.status === 'warming_up') {
+    const note = esc(mw.note || '5 个交错子账本建仓预热中（满 5 个交易日后开始同窗口对齐统计）');
+    const unaligned = mw.unaligned_bench_sessions !== null && mw.unaligned_bench_sessions !== undefined && mw.unaligned_bench_sessions !== 0
+      ? `（未对齐全池基准已记 ${esc(mw.unaligned_bench_sessions)} 日）`
+      : '';
+    return `<div class="c7p-banner info"><strong>同窗口对齐净值</strong>${badge('建仓预热中', 'mute')}<span>${note}${unaligned}</span></div>`;
+  }
+  return '';
+}
+
+function core7pOvernightOverlay(m) {
+  const ov = m.doc?.overnight_overlay;
+  if (!ov || typeof ov !== 'object') return '';
+  const rule = ov.execution_rule ? esc(ov.execution_rule) : '';
+  if (ov.available === true) {
+    const hasHits = Number.isFinite(+ov.flagged_q05_count) ? +ov.flagged_q05_count > 0 : Boolean(ov.flagged_q05_count);
+    if (hasHits) {
+      const codes = arr(ov.flagged_codes).map((c) => `<code>${esc(c)}</code>`).join('、');
+      return `<div class="c7p-banner warn" role="status"><strong>尾盘风控与执行</strong><span class="b b-warn">⚠️ 尾盘微观排雷命中 ${esc(ov.flagged_q05_count)} 只（其中极高危 q02 ${esc(ov.flagged_q02_count ?? 0)} 只）</span><span>${codes ? `命中标的：${codes}。` : ''}${rule}</span></div>`;
+    }
+    return `<div class="c7p-banner info"><strong>尾盘风控与执行</strong><span class="b b-pass">尾盘微观排雷 0 命中 ✓</span><span>${rule}</span></div>`;
+  }
+  return `<div class="c7p-banner"><strong>尾盘风控与执行</strong>${badge('尾盘排雷未就绪', 'mute')}<span>当日尾盘信号暂不可用${rule ? `；${rule}` : ''}</span></div>`;
+}
+
+function core7pRiskBadge(risk) {
+  if (risk === null || risk === undefined || risk === '') return '';
+  if (risk === 'avoid_q02') return badge('尾盘高危 q02', 'block', '尾盘 G1 微观排雷命中极高危 q02 分位，新开仓建议暂缓追买');
+  if (risk === 'avoid_q05') return badge('尾盘警惕 q05', 'warn', '尾盘 G1 微观排雷命中 q05 分位，新开仓建议暂缓追买');
+  return badge(String(risk), 'warn');
+}
+
 function core7pFriction(m) {
   const f = m.friction || {};
   const accts = Object.entries(f.accounts || {}).sort((a, b) => +a[0] - +b[0])
@@ -144,7 +185,8 @@ function core7pTable(m) {
     const src = C7P_SRC[h.dedt_source] || [h.dedt_source || '—', 'mute', ''];
     const ocf = h.ocf_applicable === false ? '<span class="muted">金融股不适用</span>' : yi(h.ocf_ttm);
     const plan = [C7P_ACTION[h.action] || h.action, C7P_PLAN[h.plan_status] || h.plan_status].filter(Boolean).map(esc).join(' · ') || '—';
-    return `<tr class="c7p-row${h.dedt_source === 'fallback_parent_netprofit' ? ' c7p-fallback' : ''}"><td class="num">${esc(h.rank)}</td><td><b>${esc(h.name || '—')}</b> <code>${esc(h.code)}</code></td><td>${esc(h.industry || '—')}</td><td class="num">${yi(h.dedt_ttm)}</td><td class="num">${yoy(h.dedt_yoy)}</td><td class="num">${yoy(h.rev_yoy)}</td><td class="num">${ratio(h.roe_dedt)}</td><td class="num">${ocf}</td><td class="num">${fmt(h.pe_ttm, 1)} / ${fmt(h.pb, 2)}</td><td>${badge(src[0], src[1], src[2])}</td><td>${dateCn(h.latest_report_date)}<small class="c7p-sub">公告 ${dateCn(h.latest_ann_date)}</small></td><td>${plan}</td></tr>`;
+    const risk = core7pRiskBadge(h.overnight_risk);
+    return `<tr class="c7p-row${h.dedt_source === 'fallback_parent_netprofit' ? ' c7p-fallback' : ''}"><td class="num">${esc(h.rank)}</td><td><b>${esc(h.name || '—')}</b> <code>${esc(h.code)}</code>${risk ? ` ${risk}` : ''}</td><td>${esc(h.industry || '—')}</td><td class="num">${yi(h.dedt_ttm)}</td><td class="num">${yoy(h.dedt_yoy)}</td><td class="num">${yoy(h.rev_yoy)}</td><td class="num">${ratio(h.roe_dedt)}</td><td class="num">${ocf}</td><td class="num">${fmt(h.pe_ttm, 1)} / ${fmt(h.pb, 2)}</td><td>${badge(src[0], src[1], src[2])}</td><td>${dateCn(h.latest_report_date)}<small class="c7p-sub">公告 ${dateCn(h.latest_ann_date)}</small></td><td>${plan}</td></tr>`;
   }).join('');
   const th = ['#', '股票', '行业', '扣非TTM(亿)', '扣非同比', '营收同比', '扣非ROE', '经营现金流(亿)', 'PE / PB', '扣非来源', '财报期 / 公告日', '计划'];
   const head = th.map((t, i) => `<th${[0, 3, 4, 5, 6, 7, 8].includes(i) ? ' class="num"' : ''}>${esc(t)}</th>`).join('');
@@ -162,10 +204,12 @@ function core7pToday(m, e) {
   const cov = m.coverage || {};
   const pc = (v) => (v === null || v === undefined || !Number.isFinite(+v) ? '—' : `${(+v * 100).toFixed(1)}%`);
   const covPanel = panel({ title: '数据覆盖率', sub: m.degraded ? '降级' : '正常', body: kv([['真扣非覆盖', pc(cov.qarp_real_dedt_cov)], ['应计质量覆盖', pc(cov.acc_real_cov)], ['非金融现金流覆盖', pc(cov.ocf_nonfin_cov)], ['降级支柱', esc(arr(cov.degraded_pillars).join('、') || '无')], ['产品文件', esc(p.official ? '正式记账' : '研究预览（未正式记账）')], ['规格哈希', `<code>${esc(String(p.spec_hash || '—').slice(0, 12))}</code>`]]) });
+  const mwBanner = core7pMatchedWindow(m);
+  const ovBanner = core7pOvernightOverlay(m);
   const rbBanner = core7pRollback(m);
   const degBanner = core7pDegraded(m);
   if (m.rollback?.triggered === true) {
-    const collapsed = `<details class="c7p-collapsed"><summary>回退线已触发：点击展开原 25 只名单（已降级，不再作为主研究卡展示）</summary>${core7pTable(m)}${core7pFriction(m)}</details>`;
+    const collapsed = `<details class="c7p-collapsed"><summary>回退线已触发：点击展开原 25 只名单（已降级，不再作为主研究卡展示）</summary>${mwBanner}${ovBanner}${core7pTable(m)}${core7pFriction(m)}</details>`;
     if (e.status === 'ok') {
       const w = ew6Parts(e);
       return `<div class="layout-today"><div class="col-main">${rbBanner}${degBanner}${w.head}${w.table}<div class="c7p-sep">已回退研究卡 · Core7P（已折叠）</div>${head}${collapsed}</div><div class="col-side">${w.side}${covPanel}</div></div>`;
@@ -173,10 +217,10 @@ function core7pToday(m, e) {
     return `<div class="layout-today"><div class="col-main">${head}${rbBanner}${degBanner}${collapsed}<div class="c7p-sep">防御底仓 · EW6</div>${missing(SOURCES.ew6Today.label)}</div><div class="col-side">${covPanel}</div></div>`;
   }
   if (e.status !== 'ok') {
-    return `<div class="layout-today"><div class="col-main">${head}${rbBanner}${degBanner}${core7pTable(m)}${core7pFriction(m)}<div class="c7p-sep">防御底仓 · EW6</div>${missing(SOURCES.ew6Today.label)}</div><div class="col-side">${covPanel}</div></div>`;
+    return `<div class="layout-today"><div class="col-main">${head}${mwBanner}${ovBanner}${rbBanner}${degBanner}${core7pTable(m)}${core7pFriction(m)}<div class="c7p-sep">防御底仓 · EW6</div>${missing(SOURCES.ew6Today.label)}</div><div class="col-side">${covPanel}</div></div>`;
   }
   const w = ew6Parts(e, '防御底仓 · EW6');
-  return `<div class="layout-today"><div class="col-main">${head}${rbBanner}${degBanner}${core7pTable(m)}${core7pFriction(m)}<div class="c7p-sep">防御底仓 · EW6（100 只等权，保留作对照与底仓）</div>${w.head}${w.table}</div><div class="col-side">${covPanel}${w.side}</div></div>`;
+  return `<div class="layout-today"><div class="col-main">${head}${mwBanner}${ovBanner}${rbBanner}${degBanner}${core7pTable(m)}${core7pFriction(m)}<div class="c7p-sep">防御底仓 · EW6（100 只等权，保留作对照与底仓）</div>${w.head}${w.table}</div><div class="col-side">${covPanel}${w.side}</div></div>`;
 }
 
 export function today(d, ctx) {
