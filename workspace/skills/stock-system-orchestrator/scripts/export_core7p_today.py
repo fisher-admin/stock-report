@@ -47,8 +47,13 @@ MIN_N, MAX_N = 20, 30
 HOLDING_KEYS = (
     "rank", "ts_code", "code", "name", "industry", "score_pct", "dedt_ttm", "dedt_yoy", "rev_yoy",
     "roe_dedt", "ocf_ttm", "ocf_applicable", "pe_ttm", "pb", "dedt_source", "latest_report_date",
-    "latest_ann_date", "action", "plan_status", "constrained_rank",
+    "latest_ann_date", "action", "plan_status", "constrained_rank", "overnight_risk",
 )
+TS_CODE_RE = re.compile(r"^[0-9]{6}\.(?:SH|SZ|BJ)\Z")
+MATCHED_WINDOW_OK_NOTE = "仅统计 5 个交错子账本全部建仓后的同日期对齐净值（9.6bp 单边成本），剔除建仓预热期错位基准"
+MATCHED_WINDOW_WARMUP_NOTE = "5 个交错子账本建仓预热中（满 5 个交易日后开始同窗口对齐统计）"
+OVERNIGHT_EXEC_RULE_ACTIVE = "尾盘 G1 微观排雷门（14:47 产出）：命中 q05/q02 的新开仓标的建议暂缓追买；T+1 开盘高开超 +3.0% 建议勿盲目追高"
+OVERNIGHT_EXEC_RULE_FALLBACK = "T+1 开盘高开超 +3.0% 建议暂缓追高"
 HOLDING_NUM_FIELDS = ("score_pct", "dedt_yoy", "rev_yoy", "roe_dedt", "ocf_ttm", "pe_ttm", "pb")
 HOLDING_STR_FIELDS = ("name", "industry", "latest_report_date", "latest_ann_date", "action", "plan_status")
 HOLDING_INT_FIELDS = ("rank", "constrained_rank")
@@ -249,6 +254,168 @@ def _build_friction(raw) -> dict:
     return out
 
 
+def _finite_float(v) -> float | None:
+    if v is None or isinstance(v, (bool, str, bytes)):
+        return None
+    try:
+        fv = float(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return fv if math.isfinite(fv) else None
+
+
+def _round2(v: float) -> float:
+    r = round(v, 2)
+    return 0.0 if r == 0.0 else r
+
+
+def _warming_up_window(bench_total_sessions: int = 0) -> dict:
+    return {
+        "status": "warming_up",
+        "sessions": 0,
+        "unaligned_bench_sessions": bench_total_sessions,
+        "note": MATCHED_WINDOW_WARMUP_NOTE,
+    }
+
+
+def _read_daily_parquet_columns(pq: Path) -> tuple[list, list, list]:
+    cols = ["date", "book", "ret_9.6bp"]
+    try:
+        import pyarrow.parquet as pq_mod
+
+        tbl = pq_mod.read_table(pq, columns=cols)
+        data = tbl.to_pydict()
+        return data["date"], data["book"], data["ret_9.6bp"]
+    except ImportError:
+        import pandas as pd
+
+        df = pd.read_parquet(pq, columns=cols)
+        return df["date"].tolist(), df["book"].tolist(), df["ret_9.6bp"].tolist()
+
+
+def _build_matched_window(w: Path, sd: str) -> dict:
+    pq = w / "factor_factory/data/forward_shadow/v2/daily.parquet"
+    if not pq.is_file():
+        return _warming_up_window(0)
+    try:
+        dates, books, rets = _read_daily_parquet_columns(pq)
+        raw_by_date: dict[str, dict[str, float | None]] = {}
+        for raw_d, raw_b, raw_r in zip(dates, books, rets):
+            d = str(raw_d) if _int(raw_d) else raw_d
+            if not _valid_date_str(d) or d > sd:
+                continue
+            if not isinstance(raw_b, str) or not raw_b:
+                continue
+            raw_by_date.setdefault(d, {})[raw_b] = _finite_float(raw_r)
+    except Exception:
+        return _warming_up_window(0)
+
+    bench_total_sessions = sum(1 for bks in raw_by_date.values() if bks.get("bench_ew") is not None)
+    matched_dates = sorted(
+        d
+        for d, bks in raw_by_date.items()
+        if bks.get("core7p_profitable_top25") is not None and bks.get("bench_ew") is not None
+    )
+    if not matched_dates:
+        return _warming_up_window(bench_total_sessions)
+
+    def _compound_pct(book_name: str) -> float | None:
+        acc = 1.0
+        for d in matched_dates:
+            rv = raw_by_date[d].get(book_name)
+            if rv is None:
+                return None
+            acc *= 1.0 + rv
+            if not math.isfinite(acc):
+                return None
+        pct_val = (acc - 1.0) * 100.0
+        return pct_val if math.isfinite(pct_val) else None
+
+    top25_net_pct = _compound_pct("core7p_profitable_top25")
+    bench_ew_pct = _compound_pct("bench_ew")
+    if top25_net_pct is None or bench_ew_pct is None or not math.isfinite(top25_net_pct - bench_ew_pct):
+        return _warming_up_window(bench_total_sessions)
+
+    native_raw = _compound_pct("core7p_native_10_30")
+    ew6_raw = _compound_pct("ew6_retain_15_30")
+    return {
+        "status": "ok",
+        "sessions": len(matched_dates),
+        "from_date": matched_dates[0],
+        "to_date": matched_dates[-1],
+        "top25_net_pct": _round2(top25_net_pct),
+        "native_10_30_net_pct": _round2(native_raw) if native_raw is not None else None,
+        "ew6_retain_net_pct": _round2(ew6_raw) if ew6_raw is not None else None,
+        "bench_ew_pct": _round2(bench_ew_pct),
+        "top25_excess_pct": _round2(top25_net_pct - bench_ew_pct),
+        "unaligned_bench_sessions": bench_total_sessions,
+        "note": MATCHED_WINDOW_OK_NOTE,
+    }
+
+
+def _code_set(raw) -> set[str]:
+    if not isinstance(raw, list):
+        return set()
+    return {c for c in raw if isinstance(c, str) and TS_CODE_RE.fullmatch(c)}
+
+
+def _apply_overnight_overlay(w: Path, sd: str, holdings: list[dict]) -> dict:
+    def _fallback() -> dict:
+        for h in holdings:
+            h["overnight_risk"] = None
+        return {
+            "available": False,
+            "signal_date": None,
+            "flagged_q05_count": 0,
+            "flagged_q02_count": 0,
+            "flagged_codes": [],
+            "execution_rule": OVERNIGHT_EXEC_RULE_FALLBACK,
+        }
+
+    sig_path = w / f"factor_factory/data/forward_shadow/overnight_v1/signals/{sd}.json"
+    if not sig_path.is_file():
+        return _fallback()
+    try:
+        sig_obj = json.loads(sig_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, TypeError):
+        return _fallback()
+    if (
+        not isinstance(sig_obj, dict)
+        or sig_obj.get("signal_date") != sd
+        or sig_obj.get("official") is not True
+        or (sig_obj.get("test") is not False and sig_obj.get("test") is not None)
+    ):
+        return _fallback()
+
+    raw_avoid = sig_obj.get("avoid")
+    avoid = raw_avoid if isinstance(raw_avoid, dict) else {}
+    q02_set = _code_set(avoid.get("q02"))
+    q05_set = _code_set(avoid.get("q05")) | q02_set
+
+    flagged_q02: set[str] = set()
+    flagged_q05: set[str] = set()
+    for h in holdings:
+        tc = h["ts_code"]
+        if tc in q02_set:
+            h["overnight_risk"] = "avoid_q02"
+            flagged_q02.add(tc)
+            flagged_q05.add(tc)
+        elif tc in q05_set:
+            h["overnight_risk"] = "avoid_q05"
+            flagged_q05.add(tc)
+        else:
+            h["overnight_risk"] = None
+
+    return {
+        "available": True,
+        "signal_date": sd,
+        "flagged_q05_count": len(flagged_q05),
+        "flagged_q02_count": len(flagged_q02),
+        "flagged_codes": sorted(flagged_q05),
+        "execution_rule": OVERNIGHT_EXEC_RULE_ACTIVE,
+    }
+
+
 def build(w: Path | None = None, *, expected_date: str | None = None, today: str | None = None) -> dict:
     """Return {doc, errors, source}; doc is None when the source is missing or invalid."""
     w = w or workspace()
@@ -304,6 +471,8 @@ def build(w: Path | None = None, *, expected_date: str | None = None, today: str
         x["rank"] = i + 1
     sig = str(src["signal_date"])
     stale = bool(expected_date and DATE_RE.fullmatch(expected_date) and sig < expected_date)
+    matched_window = _build_matched_window(w, sig)
+    overnight_overlay = _apply_overnight_overlay(w, sig, holdings)
     doc = {
         "schema": SCHEMA,
         "status": "ok",
@@ -323,6 +492,8 @@ def build(w: Path | None = None, *, expected_date: str | None = None, today: str
         "coverage": _build_coverage(src.get("coverage")),
         "rollback": _build_rollback(src.get("rollback")),
         "friction": _build_friction(src.get("friction")),
+        "matched_window": matched_window,
+        "overnight_overlay": overnight_overlay,
         "holdings": holdings,
     }
     return {"doc": doc, "errors": [], "source": p.name}
@@ -412,6 +583,8 @@ def main(argv: list[str] | None = None) -> int:
         "holdings": len(doc["holdings"]),
         "source": r["source"],
         "source_status": doc["product"]["source_status"],
+        "matched_window": doc["matched_window"],
+        "overnight_overlay": doc["overnight_overlay"],
     }
     if not a.check:
         try:

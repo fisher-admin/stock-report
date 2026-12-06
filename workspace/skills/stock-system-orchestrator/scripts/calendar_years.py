@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo
 TZ = ZoneInfo("Asia/Shanghai")
 EXIT_OK, EXIT_ERROR, EXIT_CONFLICT = 0, 2, 4
 SZSE_URL = "https://www.szse.cn/api/report/exchange/onepersistenthour/monthList"
+SZSE_HTTP_URL = "http://www.szse.cn/api/report/exchange/onepersistenthour/monthList"
 SZSE_GAP_SECONDS = 3.0
 
 # Statutory holidays per State Council notice (full closure ranges, inclusive).  Weekend make-up working days are
@@ -158,17 +159,44 @@ def _log_request(ws: Path | None, line: dict[str, Any]) -> None:
 def fetch_szse_month(month: str, ws: Path | None = None) -> list[dict[str, Any]]:
     import requests  # noqa: PLC0415
 
+    attempts = (
+        ("https", SZSE_URL, {"User-Agent": "Mozilla/5.0", "Referer": "https://www.szse.cn/"}),
+        ("http", SZSE_HTTP_URL, {"User-Agent": "Mozilla/5.0", "Referer": "http://www.szse.cn/", "Connection": "close"}),
+    )
+    r = None
+    scheme = "https"
     t0 = time.time()
-    try:
-        r = requests.get(SZSE_URL, params={"month": month}, timeout=15,
-                         headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.szse.cn/"})
-        status = r.status_code
-        data = r.json().get("data") if status == 200 else None
-    except Exception as exc:  # noqa: BLE001
-        _log_request(ws, {"month": month, "error": type(exc).__name__, "sec": round(time.time() - t0, 2)})
-        raise
-    _log_request(ws, {"month": month, "http": status, "rows": len(data or []), "sec": round(time.time() - t0, 2)})
-    if status != 200 or not isinstance(data, list):
+    for idx, (scheme, url, headers) in enumerate(attempts):
+        t0 = time.time()
+        try:
+            r = requests.get(url, params={"month": month}, timeout=15, headers=headers)
+            break
+        except requests.RequestException as exc:
+            _log_request(ws, {"month": month, "scheme": scheme, "error": type(exc).__name__, "sec": round(time.time() - t0, 2)})
+            if idx == len(attempts) - 1:
+                raise
+        except Exception as exc:  # noqa: BLE001
+            _log_request(ws, {"month": month, "scheme": scheme, "error": type(exc).__name__, "sec": round(time.time() - t0, 2)})
+            raise
+    assert r is not None
+    status = r.status_code
+    payload = None
+    if status == 200:
+        try:
+            payload = r.json()
+        except Exception as exc:  # noqa: BLE001
+            _log_request(ws, {"month": month, "scheme": scheme, "http": status, "error": type(exc).__name__, "sec": round(time.time() - t0, 2)})
+            raise RuntimeError(f"SZSE monthList {month}: invalid json ({type(exc).__name__})") from exc
+    data = payload.get("data") if isinstance(payload, dict) else None
+    valid = status == 200 and isinstance(data, list) and all(isinstance(row, dict) for row in data)
+    _log_request(ws, {
+        "month": month,
+        "scheme": scheme,
+        "http": status,
+        "rows": len(data) if isinstance(data, list) else None,
+        "sec": round(time.time() - t0, 2),
+    })
+    if not valid:
         raise RuntimeError(f"SZSE monthList {month}: http {status}")
     return data
 

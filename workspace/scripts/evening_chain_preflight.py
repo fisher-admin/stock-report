@@ -20,6 +20,9 @@ import time
 import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
+SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 
 WORKSPACE = Path(os.environ.get("STOCK_WORKSPACE") or "/Users/fisher/.openclaw/workspace")
 ORCHESTRATOR_SCRIPTS = WORKSPACE / "skills/stock-system-orchestrator/scripts"
@@ -308,8 +311,29 @@ def check_em_ann_store(now: datetime | None = None) -> list[str]:
     return issues
 
 
-def check_price_crosscheck() -> list[str]:
-    """Newest price_crosscheck/crosscheck_*.json verdict and pre_close_exdiv check must be clean."""
+def _collect_open_dates() -> list[str]:
+    dates: set[str] = set()
+    cal_paths: list[Path] = [HEALTH_DIR / "trading_calendar.json"]
+    years_dir = HEALTH_DIR / "calendar_years"
+    if years_dir.is_dir():
+        cal_paths.extend(sorted(years_dir.glob("calendar_*.json")))
+    for p in cal_paths:
+        if not p.is_file():
+            continue
+        try:
+            obj = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if isinstance(obj, dict):
+            for d in obj.get("open_dates") or []:
+                s = str(d).strip()
+                if len(s) == 8 and s.isdigit():
+                    dates.add(s)
+    return sorted(dates)
+
+
+def check_price_crosscheck(now: datetime | None = None) -> list[str]:
+    """Newest price_crosscheck/crosscheck_*.json must be fresh, verdict=='ok', and pre_close_exdiv clean."""
     files = sorted(CROSSCHECK_DIR.glob("crosscheck_*.json")) if CROSSCHECK_DIR.is_dir() else []
     if not files:
         return ["缺少价格交叉核对报告（price_crosscheck/crosscheck_*.json 为空）"]
@@ -321,6 +345,26 @@ def check_price_crosscheck() -> list[str]:
     if not isinstance(payload, dict):
         return [f"价格交叉核对报告格式异常：{newest.name}"]
     issues: list[str] = []
+    report_day = newest.stem.removeprefix("crosscheck_")
+    valid_report_day = len(report_day) == 8 and report_day.isdigit()
+    if not valid_report_day:
+        issues.append(f"最新价格交叉核对报告文件名日期异常：{newest.name}")
+    elif "date" in payload and payload.get("date") != report_day:
+        issues.append(
+            f"最新价格交叉核对报告（{newest.name}）内部 date={payload.get('date')!r} 与文件名日期 {report_day!r} 不一致"
+        )
+
+    now_dt = datetime.now(SHANGHAI_TZ) if now is None else (now.astimezone(SHANGHAI_TZ) if now.tzinfo is not None else now)
+    open_dates = _collect_open_dates()
+    today_ymd = now_dt.strftime("%Y%m%d")
+    hm = now_dt.strftime("%H:%M")
+    if today_ymd in set(open_dates) and hm >= "23:05":
+        expected_min_day = today_ymd
+    else:
+        expected_min_day = max((d for d in open_dates if d < today_ymd), default=None)
+    if valid_report_day and expected_min_day is not None and report_day < expected_min_day:
+        issues.append(f"最新价格交叉核对报告滞后：最新为 {newest.name}，应不早于 crosscheck_{expected_min_day}.json")
+
     verdict = payload.get("verdict")
     if verdict != "ok":
         issues.append(f"最新价格交叉核对（{newest.name}）结论为 {verdict!r}，非 ok")
@@ -335,10 +379,12 @@ def check_price_crosscheck() -> list[str]:
     unavail = payload.get("pre_close_exdiv_unavailable_rows")
     has_unavail = isinstance(unavail, (int, float)) and not isinstance(unavail, bool) and unavail > 0
     has_exdiv_field = "pre_close_exdiv_ok" in payload or "pre_close_exdiv_status" in payload
+    require_strict_exdiv = has_tdx_api and valid_report_day and report_day >= "20261126"
     if (
         payload.get("pre_close_exdiv_ok") is False
         or exdiv_status.startswith("error:")
         or (exdiv_status == "events_missing" and has_tdx_api)
+        or (require_strict_exdiv and not (payload.get("pre_close_exdiv_ok") is True and exdiv_status == "ok"))
         or (has_tdx_api and has_exdiv_field and payload.get("pre_close_exdiv_ok") is not True)
         or has_unavail
     ):

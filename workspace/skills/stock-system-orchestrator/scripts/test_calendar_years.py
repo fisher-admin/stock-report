@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pandas as pd
 
@@ -85,6 +86,61 @@ class CalendarYearsTest(unittest.TestCase):
         self.assertEqual(cy.reconcile("20270101", self.ws)[1]["verdict"], "traded_on_closed_day")
         self.assertEqual(cy.reconcile("20270102", self.ws)[1]["verdict"], "ok_closed")
         self.assertEqual(cy.reconcile("20270105", self.ws)[1]["verdict"], "tdx_cache_missing")
+
+    def test_fetch_szse_month_https_to_http_fallback_success(self):
+        import requests
+
+        ok_resp = mock.Mock(status_code=200)
+        ok_resp.json.return_value = {"data": [{"jyrq": "2027-01-01", "jybz": "0"}]}
+        with mock.patch.object(
+            requests,
+            "get",
+            side_effect=[requests.ConnectionError("Connection reset by peer"), ok_resp],
+        ) as mget:
+            rows = cy.fetch_szse_month("2027-01", self.ws)
+        self.assertEqual(rows, [{"jyrq": "2027-01-01", "jybz": "0"}])
+        self.assertEqual(mget.call_count, 2)
+        self.assertEqual(mget.call_args_list[0].args[0], cy.SZSE_URL)
+        self.assertEqual(mget.call_args_list[1].args[0], cy.SZSE_HTTP_URL)
+        self.assertEqual(
+            mget.call_args_list[1].kwargs["headers"],
+            {"User-Agent": "Mozilla/5.0", "Referer": "http://www.szse.cn/", "Connection": "close"},
+        )
+        self.assertEqual(mget.call_args_list[1].kwargs["timeout"], 15)
+        logs = [json.loads(line) for line in (cy.years_dir(self.ws) / "requests.log").read_text().splitlines()]
+        self.assertEqual(len(logs), 2)
+        self.assertEqual((logs[0]["scheme"], logs[0]["error"]), ("https", "ConnectionError"))
+        self.assertEqual((logs[1]["scheme"], logs[1]["http"], logs[1]["rows"]), ("http", 200, 1))
+
+    def test_fetch_szse_month_both_failing_propagates(self):
+        import requests
+
+        with mock.patch.object(
+            requests,
+            "get",
+            side_effect=[requests.exceptions.SSLError("tls reset"), requests.Timeout("http timeout")],
+        ) as mget:
+            with self.assertRaises(requests.Timeout):
+                cy.fetch_szse_month("2027-01", self.ws)
+        self.assertEqual(mget.call_count, 2)
+        logs = [json.loads(line) for line in (cy.years_dir(self.ws) / "requests.log").read_text().splitlines()]
+        self.assertEqual([x["error"] for x in logs], ["SSLError", "Timeout"])
+
+    def test_fetch_szse_month_malformed_payload_rejected(self):
+        import requests
+
+        bad_cases = [
+            mock.Mock(status_code=502),
+            mock.Mock(status_code=200, **{"json.return_value": {"data": "not_a_list"}}),
+            mock.Mock(status_code=200, **{"json.return_value": ["not_a_dict_root"]}),
+            mock.Mock(status_code=200, **{"json.return_value": {"data": ["row_not_dict"]}}),
+            mock.Mock(status_code=200, **{"json.side_effect": requests.JSONDecodeError("bad", "<html>", 0)}),
+        ]
+        for resp in bad_cases:
+            with mock.patch.object(requests, "get", return_value=resp) as mget:
+                with self.assertRaises(RuntimeError):
+                    cy.fetch_szse_month("2027-01", self.ws)
+                self.assertEqual(mget.call_count, 1)
 
 
 class SelfHealCalendarExtensionTest(unittest.TestCase):

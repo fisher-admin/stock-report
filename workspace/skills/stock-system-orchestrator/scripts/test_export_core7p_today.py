@@ -381,6 +381,277 @@ class T(unittest.TestCase):
                 doc = json.loads(self.out.read_text(encoding="utf-8"))
                 self.assertEqual(doc["status"], "unavailable", f"{field}={bad!r}")
 
+    def _write_daily_parquet(self, rows: list[dict]) -> Path:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        pq_path = self.ws / "factor_factory/data/forward_shadow/v2/daily.parquet"
+        pq_path.parent.mkdir(parents=True, exist_ok=True)
+        table = pa.Table.from_pylist(rows)
+        pq.write_table(table, pq_path)
+        return pq_path
+
+    def _put_overnight_signal(self, date: str, payload) -> Path:
+        sig_path = self.ws / f"factor_factory/data/forward_shadow/overnight_v1/signals/{date}.json"
+        sig_path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(payload, str):
+            sig_path.write_text(payload, encoding="utf-8")
+        else:
+            sig_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        return sig_path
+
+    def test_matched_window_excludes_unaligned_bench_days_and_filters_causally(self):
+        rows = [
+            # Unaligned warm-up bench_ew days (1127..1202) — must NOT enter bench_ew_pct
+            {"book": "bench_ew", "date": "20261127", "ret_9.6bp": 0.07041334500568867},
+            {"book": "bench_ew", "date": "20261130", "ret_9.6bp": 0.04043868179032545},
+            {"book": "bench_ew", "date": "20261201", "ret_9.6bp": -0.01341278529930336},
+            {"book": "bench_ew", "date": "20261202", "ret_9.6bp": 0.013666043634754132},
+            # Matched window days (1203..1204)
+            {"book": "bench_ew", "date": "20261203", "ret_9.6bp": 0.0007760184351826248},
+            {"book": "bench_ew", "date": "20261204", "ret_9.6bp": -0.03838222103821216},
+            {"book": "core7p_native_10_30", "date": "20261203", "ret_9.6bp": 0.010988661306119507},
+            {"book": "core7p_native_10_30", "date": "20261204", "ret_9.6bp": -0.04080085673381697},
+            {"book": "core7p_profitable_top25", "date": "20261203", "ret_9.6bp": 0.008855222496421788},
+            {"book": "core7p_profitable_top25", "date": "20261204", "ret_9.6bp": -0.04669456612766405},
+            {"book": "ew6_retain_15_30", "date": "20261203", "ret_9.6bp": 0.007379812269138153},
+            {"book": "ew6_retain_15_30", "date": "20261204", "ret_9.6bp": -0.025773983542214007},
+            # Future row > 20261204 — must be strictly excluded when exporting 20261204
+            {"book": "bench_ew", "date": "20261205", "ret_9.6bp": 0.09},
+            {"book": "core7p_profitable_top25", "date": "20261205", "ret_9.6bp": 0.09},
+            {"book": "core7p_native_10_30", "date": "20261205", "ret_9.6bp": 0.09},
+            {"book": "ew6_retain_15_30", "date": "20261205", "ret_9.6bp": 0.09},
+        ]
+        self._write_daily_parquet(rows)
+
+        # 1) Exporting signal_date=20261204 compounds ONLY 20261203..20261204 and excludes 20261205 & 1127..1202
+        self.put(fixture(signal_date="20261204"), "20261204")
+        rc, o = self.run_main()
+        self.assertEqual(rc, 0)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        mw = doc["matched_window"]
+        self.assertEqual(mw["status"], "ok")
+        self.assertEqual(mw["sessions"], 2)
+        self.assertEqual((mw["from_date"], mw["to_date"]), ("20261203", "20261204"))
+        self.assertEqual(mw["top25_net_pct"], -3.83)
+        self.assertEqual(mw["native_10_30_net_pct"], -3.03)
+        self.assertEqual(mw["ew6_retain_net_pct"], -1.86)
+        self.assertEqual(mw["bench_ew_pct"], -3.76)
+        self.assertEqual(mw["top25_excess_pct"], -0.06)
+        self.assertEqual(mw["unaligned_bench_sessions"], 6)
+        self.assertIn("同日期对齐净值", mw["note"])
+        self.assertEqual(o["matched_window"], mw)
+
+        # 2) Causal re-export of older date 20261202 (before 5-subbook warm-up finished) -> warming_up with 4 bench days
+        (self.ws / "factor_factory/data/forward_shadow/v2/product/core7p_top25_20261204.json").unlink()
+        self.put(fixture(signal_date="20261202"), "20261202")
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 0)
+        mw_early = json.loads(self.out.read_text(encoding="utf-8"))["matched_window"]
+        self.assertEqual(
+            mw_early,
+            {
+                "status": "warming_up",
+                "sessions": 0,
+                "unaligned_bench_sessions": 4,
+                "note": "5 个交错子账本建仓预热中（满 5 个交易日后开始同窗口对齐统计）",
+            },
+        )
+
+        # 3) Causal single-day matched window at 20261203
+        (self.ws / "factor_factory/data/forward_shadow/v2/product/core7p_top25_20261202.json").unlink()
+        self.put(fixture(signal_date="20261203"), "20261203")
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 0)
+        mw_one = json.loads(self.out.read_text(encoding="utf-8"))["matched_window"]
+        self.assertEqual((mw_one["status"], mw_one["sessions"], mw_one["from_date"], mw_one["to_date"]), ("ok", 1, "20261203", "20261203"))
+        self.assertEqual(mw_one["unaligned_bench_sessions"], 5)
+        self.assertEqual(mw_one["top25_net_pct"], 0.89)
+        self.assertEqual(mw_one["bench_ew_pct"], 0.08)
+
+    def test_matched_window_degrades_gracefully_on_corrupt_missing_or_partial_parquet(self):
+        self.put(fixture(signal_date="20261204"), "20261204")
+
+        # Missing daily.parquet
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 0)
+        mw = json.loads(self.out.read_text(encoding="utf-8"))["matched_window"]
+        self.assertEqual((mw["status"], mw["sessions"], mw["unaligned_bench_sessions"]), ("warming_up", 0, 0))
+
+        # Corrupt daily.parquet
+        pq_path = self.ws / "factor_factory/data/forward_shadow/v2/daily.parquet"
+        pq_path.write_bytes(b"NOT_A_PARQUET_FILE_CORRUPT")
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 0)
+        mw_corrupt = json.loads(self.out.read_text(encoding="utf-8"))["matched_window"]
+        self.assertEqual((mw_corrupt["status"], mw_corrupt["sessions"], mw_corrupt["unaligned_bench_sessions"]), ("warming_up", 0, 0))
+
+        # Partial optional books (ew6_retain_15_30 missing on one matched day; core7p_profitable_top25 has NaN on 1203)
+        self._write_daily_parquet([
+            {"book": "bench_ew", "date": "20261203", "ret_9.6bp": 0.01},
+            {"book": "core7p_profitable_top25", "date": "20261203", "ret_9.6bp": float("nan")},
+            {"book": "bench_ew", "date": "20261204", "ret_9.6bp": -0.02},
+            {"book": "core7p_profitable_top25", "date": "20261204", "ret_9.6bp": 0.015},
+            {"book": "core7p_native_10_30", "date": "20261204", "ret_9.6bp": 0.005},
+        ])
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 0)
+        mw_part = json.loads(self.out.read_text(encoding="utf-8"))["matched_window"]
+        self.assertEqual((mw_part["status"], mw_part["sessions"], mw_part["from_date"]), ("ok", 1, "20261204"))
+        self.assertEqual(mw_part["unaligned_bench_sessions"], 2)
+        self.assertEqual(mw_part["top25_net_pct"], 1.5)
+        self.assertEqual(mw_part["bench_ew_pct"], -2.0)
+        self.assertEqual(mw_part["top25_excess_pct"], 3.5)
+        self.assertEqual(mw_part["native_10_30_net_pct"], 0.5)
+        self.assertIsNone(mw_part["ew6_retain_net_pct"])
+
+    def test_overnight_overlay_q02_q05_matching_and_strict_guards(self):
+        self.put(fixture(signal_date="20261125"), "20261125")
+
+        # 1) Valid official signal with q02 + q05 hits + non-holding universe codes + malformed entries
+        self._put_overnight_signal(
+            "20261125",
+            {
+                "signal_date": "20261125",
+                "official": True,
+                "test": False,
+                "avoid": {
+                    "q02": [CODES[0], CODES[1], "000530.SZ", "/srv/hermes-stock/leak", 123, None],
+                    "q05": [CODES[0], CODES[2], "000678.SZ"],
+                },
+            },
+        )
+        rc, o = self.run_main()
+        self.assertEqual(rc, 0)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        ov = doc["overnight_overlay"]
+        self.assertEqual(
+            ov,
+            {
+                "available": True,
+                "signal_date": "20261125",
+                "flagged_q05_count": 3,
+                "flagged_q02_count": 2,
+                "flagged_codes": sorted([CODES[0], CODES[1], CODES[2]]),
+                "execution_rule": E.OVERNIGHT_EXEC_RULE_ACTIVE,
+            },
+        )
+        self.assertEqual(o["overnight_overlay"], ov)
+        by_code = {h["ts_code"]: h["overnight_risk"] for h in doc["holdings"]}
+        self.assertEqual(by_code[CODES[0]], "avoid_q02")
+        self.assertEqual(by_code[CODES[1]], "avoid_q02")  # q02 implies q05 union, risk level avoid_q02
+        self.assertEqual(by_code[CODES[2]], "avoid_q05")
+        for c in CODES[3:25]:
+            self.assertIsNone(by_code[c])
+
+        # 2) Valid official signal with 0 holding hits
+        self._put_overnight_signal(
+            "20261125",
+            {"signal_date": "20261125", "official": True, "test": False, "avoid": {"q02": ["000530.SZ"], "q05": ["000530.SZ"]}},
+        )
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 0)
+        doc0 = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(doc0["overnight_overlay"]["available"], True)
+        self.assertEqual(doc0["overnight_overlay"]["flagged_q05_count"], 0)
+        self.assertEqual(doc0["overnight_overlay"]["flagged_q02_count"], 0)
+        self.assertEqual(doc0["overnight_overlay"]["flagged_codes"], [])
+        self.assertTrue(all(h["overnight_risk"] is None for h in doc0["holdings"]))
+
+        # 3) Rejections: test=True, official=False, official="true", mismatched signal_date, non-dict, corrupt JSON, missing
+        rejected_payloads = [
+            {"signal_date": "20261125", "official": True, "test": True, "avoid": {"q02": [CODES[0]], "q05": [CODES[0]]}},
+            {"signal_date": "20261125", "official": True, "test": 1, "avoid": {"q02": [CODES[0]], "q05": [CODES[0]]}},
+            {"signal_date": "20261125", "official": False, "test": False, "avoid": {"q02": [CODES[0]], "q05": [CODES[0]]}},
+            {"signal_date": "20261125", "official": 1, "test": False, "avoid": {"q02": [CODES[0]], "q05": [CODES[0]]}},
+            {"signal_date": "20261124", "official": True, "test": False, "avoid": {"q02": [CODES[0]], "q05": [CODES[0]]}},
+            ["not", "a", "dict"],
+            "{corrupt_json",
+        ]
+        for bad_sig in rejected_payloads:
+            self._put_overnight_signal("20261125", bad_sig)
+            rc, _ = self.run_main()
+            self.assertEqual(rc, 0, repr(bad_sig))
+            doc_bad = json.loads(self.out.read_text(encoding="utf-8"))
+            self.assertEqual(
+                doc_bad["overnight_overlay"],
+                {
+                    "available": False,
+                    "signal_date": None,
+                    "flagged_q05_count": 0,
+                    "flagged_q02_count": 0,
+                    "flagged_codes": [],
+                    "execution_rule": E.OVERNIGHT_EXEC_RULE_FALLBACK,
+                },
+                repr(bad_sig),
+            )
+            self.assertTrue(all(h["overnight_risk"] is None for h in doc_bad["holdings"]), repr(bad_sig))
+
+        # Missing signal file also falls back cleanly
+        (self.ws / "factor_factory/data/forward_shadow/overnight_v1/signals/20261125.json").unlink()
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 0)
+        doc_missing = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertFalse(doc_missing["overnight_overlay"]["available"])
+        self.assertTrue(all(h["overnight_risk"] is None for h in doc_missing["holdings"]))
+
+    def test_exported_card_passes_committed_and_repo_public_boundary_audits(self):
+        import subprocess
+        import committed_public_boundary as cpb
+        import sanitize_public_report as spr
+
+        sr_scripts = Path(__file__).resolve().parents[3] / "stock-report/scripts"
+        if str(sr_scripts) not in sys.path:
+            sys.path.insert(0, str(sr_scripts))
+        import enforce_public_boundary as epb
+
+        self._write_daily_parquet([
+            {"book": "bench_ew", "date": "20261124", "ret_9.6bp": 0.02},
+            {"book": "bench_ew", "date": "20261125", "ret_9.6bp": -0.01},
+            {"book": "core7p_profitable_top25", "date": "20261125", "ret_9.6bp": 0.012},
+            {"book": "core7p_native_10_30", "date": "20261125", "ret_9.6bp": 0.008},
+            {"book": "ew6_retain_15_30", "date": "20261125", "ret_9.6bp": 0.005},
+        ])
+        self._put_overnight_signal(
+            "20261125",
+            {
+                "signal_date": "20261125",
+                "official": True,
+                "test": False,
+                "db_path": "/srv/hermes-stock/private.db",
+                "stock_rows": [{"secret": 1}],
+                "latest_sample": [{"secret": 2}],
+                "avoid": {"q02": [CODES[0]], "q05": [CODES[0], CODES[1]]},
+            },
+        )
+        self.put(fixture(signal_date="20261125"), "20261125")
+        rc, _ = self.run_main()
+        self.assertEqual(rc, 0)
+
+        (self.repo / "config").mkdir(parents=True, exist_ok=True)
+        (self.repo / "config/public-result-allowlist.txt").write_text(
+            "data/latest/core7p_today_state.json\n", encoding="utf-8"
+        )
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "add", "-f", "data/latest/core7p_today_state.json"], check=True)
+
+        idx_audit = cpb.audit_index(self.repo)
+        self.assertEqual(idx_audit, {"ok": True, "checked": 1, "violations": []})
+
+        san = spr.sanitize_public_tree(self.repo)
+        self.assertEqual(
+            san,
+            {
+                "files_scanned": 1,
+                "files_changed": 0,
+                "private_paths_replaced": 0,
+                "local_only_fields_removed": 0,
+            },
+        )
+
+        tree_audit = epb.audit_public_tree(self.repo)
+        self.assertTrue(tree_audit["ok"], tree_audit)
+
 
 if __name__ == "__main__":
     unittest.main()

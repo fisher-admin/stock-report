@@ -141,8 +141,9 @@ class EveningChainPreflightTests(unittest.TestCase):
 
     def test_price_crosscheck_newest_verdict_and_exdiv(self):
         with tempfile.TemporaryDirectory() as tmp:
-            d = Path(tmp) / "price_crosscheck"
-            with mock.patch.object(preflight, "CROSSCHECK_DIR", d):
+            h = Path(tmp)
+            d = h / "price_crosscheck"
+            with mock.patch.object(preflight, "HEALTH_DIR", h),                     mock.patch.object(preflight, "CROSSCHECK_DIR", d):
                 issues = preflight.check_price_crosscheck()
                 self.assertEqual(len(issues), 1)
                 self.assertIn("缺少价格交叉核对报告", issues[0])  # missing dir fails closed
@@ -151,11 +152,18 @@ class EveningChainPreflightTests(unittest.TestCase):
                 self.assertEqual(len(issues), 1)
                 self.assertIn("缺少价格交叉核对报告", issues[0])  # empty dir fails closed
                 (d / "crosscheck_20261124.json").write_text(json.dumps({"verdict": "mismatch"}), encoding="utf-8")
+                # Pre-20261126 legacy tdx_api payload without pre_close_exdiv_* keys passes compatibility check
+                (d / "crosscheck_20261125.json").write_text(
+                    json.dumps({"verdict": "ok", "tdx_source": ["tdx_api"]}),
+                    encoding="utf-8",
+                )
+                self.assertEqual(preflight.check_price_crosscheck(), [])  # only the newest counts
+                # Non-tdx_api events_missing also passes
                 (d / "crosscheck_20261125.json").write_text(
                     json.dumps({"verdict": "ok", "pre_close_exdiv_ok": None, "pre_close_exdiv_status": "events_missing"}),
                     encoding="utf-8",
                 )
-                self.assertEqual(preflight.check_price_crosscheck(), [])  # only the newest counts
+                self.assertEqual(preflight.check_price_crosscheck(), [])
                 (d / "crosscheck_20261126.json").write_text(
                     json.dumps({"verdict": "ok", "pre_close_exdiv_ok": False, "pre_close_exdiv_status": "mismatch"}),
                     encoding="utf-8",
@@ -198,13 +206,15 @@ class EveningChainPreflightTests(unittest.TestCase):
                 issues = preflight.check_price_crosscheck()
                 self.assertEqual(len(issues), 1)
                 self.assertIn("unavailable_rows=3", issues[0])
-                # Legacy payload without pre_close_exdiv_* keys (e.g. historical crosscheck_20261125.json) passes when clean
+                # >= 20261126 tdx_api payload missing pre_close_exdiv_ok MUST fail closed (carve-out removed)
                 (d / "crosscheck_20261202.json").write_text(
                     json.dumps({"verdict": "ok", "tdx_source": ["tdx_api"]}),
                     encoding="utf-8",
                 )
-                self.assertEqual(preflight.check_price_crosscheck(), [])
-                # tdx_api + pre_close_exdiv_ok: None (with exdiv keys present) fails closed
+                issues = preflight.check_price_crosscheck()
+                self.assertEqual(len(issues), 1)
+                self.assertIn("pre_close_exdiv_ok=None", issues[0])
+                # tdx_api + pre_close_exdiv_ok: None fails closed
                 (d / "crosscheck_20261203.json").write_text(
                     json.dumps({
                         "verdict": "ok",
@@ -216,18 +226,95 @@ class EveningChainPreflightTests(unittest.TestCase):
                 issues = preflight.check_price_crosscheck()
                 self.assertEqual(len(issues), 1)
                 self.assertIn("pre_close_exdiv_ok=None", issues[0])
-                # tdx_api + pre_close_exdiv_status present without pre_close_exdiv_ok=True also fails closed
+                # >= 20261126 tdx_api requires BOTH pre_close_exdiv_ok is True AND status == "ok"
                 (d / "crosscheck_20261204.json").write_text(
                     json.dumps({
                         "verdict": "ok",
                         "tdx_source": "tdx_api",
+                        "pre_close_exdiv_ok": True,
                         "pre_close_exdiv_status": "skipped",
                     }),
                     encoding="utf-8",
                 )
                 issues = preflight.check_price_crosscheck()
                 self.assertEqual(len(issues), 1)
-                self.assertIn("pre_close_exdiv_ok=None", issues[0])
+                self.assertIn("status='skipped'", issues[0])
+                # Clean >= 20261126 tdx_api payload passes
+                (d / "crosscheck_20261204.json").write_text(
+                    json.dumps({
+                        "date": "20261204",
+                        "verdict": "ok",
+                        "tdx_source": ["tdx_api"],
+                        "pre_close_exdiv_ok": True,
+                        "pre_close_exdiv_status": "ok",
+                    }),
+                    encoding="utf-8",
+                )
+                self.assertEqual(preflight.check_price_crosscheck(), [])
+
+    def test_price_crosscheck_freshness_and_internal_date(self):
+        def clean_payload(day: str) -> dict:
+            return {
+                "date": day,
+                "verdict": "ok",
+                "tdx_source": ["tdx_api"],
+                "pre_close_exdiv_ok": True,
+                "pre_close_exdiv_status": "ok",
+            }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            h = Path(tmp)
+            d = h / "price_crosscheck"
+            d.mkdir()
+            (h / "trading_calendar.json").write_text(
+                json.dumps({"open_dates": ["20261130", "20261201", "20261202", "20261203", "20261204", "20261231"]}),
+                encoding="utf-8",
+            )
+            (h / "calendar_years").mkdir()
+            (h / "calendar_years/calendar_2027.json").write_text(
+                json.dumps({"open_dates": ["20270104", "20270105"]}),
+                encoding="utf-8",
+            )
+            with mock.patch.object(preflight, "HEALTH_DIR", h),                     mock.patch.object(preflight, "CROSSCHECK_DIR", d):
+                (d / "crosscheck_20261203.json").write_text(json.dumps(clean_payload("20261203")), encoding="utf-8")
+                # Open day before 23:05 -> previous open day (20261203) is fresh
+                self.assertEqual(preflight.check_price_crosscheck(datetime(2026, 12, 4, 16, 30)), [])
+                self.assertEqual(preflight.check_price_crosscheck(datetime(2026, 12, 4, 23, 4)), [])
+                # Open day at/after 23:05 -> today (20261204) required -> 20261203 is stale
+                issues_after = preflight.check_price_crosscheck(datetime(2026, 12, 4, 23, 5))
+                self.assertEqual(
+                    issues_after,
+                    ["最新价格交叉核对报告滞后：最新为 crosscheck_20261203.json，应不早于 crosscheck_20261204.json"],
+                )
+                # Weekend both before and after 23:05 -> Friday 20261204 required -> 20261203 is stale
+                for dt in (datetime(2026, 12, 6, 10, 0), datetime(2026, 12, 6, 23, 30)):
+                    self.assertEqual(
+                        preflight.check_price_crosscheck(dt),
+                        ["最新价格交叉核对报告滞后：最新为 crosscheck_20261203.json，应不早于 crosscheck_20261204.json"],
+                    )
+                # Once crosscheck_20261204.json is written, open day >= 23:05 and weekend pass
+                (d / "crosscheck_20261204.json").write_text(json.dumps(clean_payload("20261204")), encoding="utf-8")
+                self.assertEqual(preflight.check_price_crosscheck(datetime(2026, 12, 4, 23, 10)), [])
+                self.assertEqual(preflight.check_price_crosscheck(datetime(2026, 12, 6, 10, 0)), [])
+                self.assertEqual(preflight.check_price_crosscheck(datetime(2026, 12, 6, 23, 30)), [])
+
+                # Year-boundary calendar_years/calendar_2027.json union check
+                (d / "crosscheck_20261231.json").write_text(json.dumps(clean_payload("20261231")), encoding="utf-8")
+                self.assertEqual(preflight.check_price_crosscheck(datetime(2027, 1, 4, 16, 30)), [])
+                self.assertEqual(
+                    preflight.check_price_crosscheck(datetime(2027, 1, 4, 23, 10)),
+                    ["最新价格交叉核对报告滞后：最新为 crosscheck_20261231.json，应不早于 crosscheck_20270104.json"],
+                )
+
+                # Mismatched internal date field fails closed
+                (d / "crosscheck_20270104.json").write_text(
+                    json.dumps({**clean_payload("20270104"), "date": "20270103"}),
+                    encoding="utf-8",
+                )
+                issues_mismatch = preflight.check_price_crosscheck(datetime(2027, 1, 4, 23, 10))
+                self.assertEqual(len(issues_mismatch), 1)
+                self.assertIn("20270103", issues_mismatch[0])
+                self.assertIn("不一致", issues_mismatch[0])
 
     def test_shadow_contracts_includes_v2_scripts_and_spec_hash(self):
         import hashlib
