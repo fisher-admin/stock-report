@@ -1,0 +1,133 @@
+{
+ "spec_id": "forward_shadow_challenger_v1",
+ "inception_min_signal_date": "20261207",
+ "relation": "Isolated Core7P P1 Challenger zero-paid forward shadow next to forward_shadow_v2 and overnight_v1 (both frozen, read-only); writes ONLY factor_factory/data/forward_shadow/challenger_v1/",
+ "universe": "rows of forward_shadow_v2 scores/v2_scores_<D>.parquet minus every code not matching ^(60\\d{4}\\.SH|00\\d{4}\\.SZ|30\\d{4}\\.SZ)$ (scripts/mandate_guard.py), fail-closed",
+ "inputs_read_only": {
+  "v2_scores": "factor_factory/data/forward_shadow/v2/scores/v2_scores_<D>.parquet",
+  "v2_decisions": "factor_factory/data/forward_shadow/v2/decisions.jsonl (verifies v2 recorded <D>)",
+  "overnight_v1": "factor_factory/data/forward_shadow/overnight_v1/signals/<D>.json (optional causal overlay: used ONLY when signal_date == D, official is True, not test, and written_at < T+1 09:30; records overnight_signal_used: bool; degrades cleanly to empty avoid set when absent)",
+  "prices": "stock_data/03-working/backtest_cache/{stk_factor_<d>,daily_<d>}.parquet"
+ },
+ "books": {
+  "v2_baseline_top25": {
+   "signal": "core7p_native",
+   "enter": 25,
+   "hold": 75,
+   "mode": "profit",
+   "uses_overnight_avoid_q05": false,
+   "max_buy_gap": null,
+   "needs_fundamentals": true,
+   "judged": false
+  },
+  "p1_avoid_q05_top25": {
+   "signal": "core7p_native",
+   "enter": 25,
+   "hold": 75,
+   "mode": "profit",
+   "uses_overnight_avoid_q05": true,
+   "max_buy_gap": null,
+   "needs_fundamentals": true,
+   "judged": true
+  },
+  "p1_garp_top25": {
+   "signal": "core7p_native",
+   "enter": 25,
+   "hold": 75,
+   "mode": "garp",
+   "uses_overnight_avoid_q05": false,
+   "max_buy_gap": null,
+   "needs_fundamentals": true,
+   "judged": true
+  },
+  "p1_garp_hybrid_top25": {
+   "signal": "core7p_native",
+   "enter": 25,
+   "hold": 75,
+   "mode": "garp",
+   "uses_overnight_avoid_q05": true,
+   "max_buy_gap": 0.03,
+   "needs_fundamentals": true,
+   "judged": true
+  }
+ },
+ "book_rules": {
+  "v2_baseline_top25": "reference mirror of forward_shadow_v2 core7p_profitable_top25: finite dedt_ttm > 0 & finite core7p_native, top 25, keep held ranked <= 75 under SW1 <= 4, fill under SW1 <= 4, T+1 open D4",
+  "p1_avoid_q05_top25": "Lever 1: v2_baseline_top25 + block new BUY entries appearing in causal overnight_v1 avoid.q05 (replacing with next highest-ranked eligible stock under SW1 <= 4); held names <= 75 retained",
+  "p1_garp_top25": "Lever 3: strictly causal PIT GARP constrained set: dedt_ttm > 0 AND ((dedt_yoy > 0.0) | (roe_dedt >= 0.08)) AND (~ocf_applicable | (ocf_ttm > 0.0)), ranked by core7p_native, top 25, hold <= 75 within GARP set, SW1 <= 4; if < 25 slots fill from GARP, fill remainder from dedt_ttm > 0 under SW1 <= 4 and record garp_shortfall",
+  "p1_garp_hybrid_top25": "Combined P1 primary challenger (Lever 1 + Lever 2 + Lever 3): PIT GARP quality gate + causal overnight_v1 avoid.q05 new-BUY gate + T+1 open execution discipline (skip new BUYs with open / pre_close - 1 > +3.0%, keeping skipped 1/N sleeves in cash until next rebalance)",
+  "missed_rebalance": "a sub-book whose signal night has no decision keeps its old book and is non-official until its next decided rebalance",
+  "bench_ew": "equal weight of universe(D-1), daily, suspended = 0; skipped on empty-quote days"
+ },
+ "rhythm": "5 staggered sub-books; sub-book k rebalances when (sessions since anchor) % 5 == k; book return = mean of the 5 sub-book daily returns once all 5 sub-books are live",
+ "execution": "T+1 open D4 rules: buy blocked if not traded or open >= limit-up - 0.001; sell blocked if not traded or open <= limit-down + 0.001 (held, sold at first sellable open, cash until next rebalance); for p1_garp_hybrid_top25, planned new BUYs opening > +3.0% above pre_close are skipped and kept in their 1/N cash sleeve until next rebalance",
+ "costs_one_way": {
+  "9.6bp": 0.00096,
+  "15.1bp": 0.00151,
+  "20bp": 0.002
+ },
+ "official": "two-phase fail-closed persistence before T+1 09:30 Asia/Shanghai: Phase 1 writes immutable holdings/universe to decisions.jsonl with official=false and commit_phase='pending'; Phase 2 promotes commit_phase='confirmed' ONLY if post-write clock re-read is strictly before T+1 09:30 (any crash or interruption before Phase 2 leaves commit_phase!='confirmed' and heals/settles as non-official); deadline not computable, proxy universe, ex-dividend unavailability (exdiv_ok fail-closed), failed K-line gate, or non-official forward_shadow_v2 record -> non-official; fundamentals healthy (qarp_real_dedt_cov >= 0.90 AND acc_real_cov >= 0.90 AND ocf_nonfin_cov >= 0.85) required for official books; every non-official decision logs a row in gaps.jsonl; no decision written while zero_paid_daily / forward_shadow_v1 / forward_shadow_v2 run",
+ "schedule": "Hermes weekdays 23:55 evening (--today-session) after forward_shadow_v2 (23:40); 08:42 premarket (--prev-session); 09:36 cutoff (forward_shadow_challenger_v1_cutoff.sh -> cutoff); ops/hermes/stock/forward_shadow_challenger_v1.sh",
+ "evaluation": {
+  "primary_hypothesis": "p1_garp_top25 - v2_baseline_top25 daily net (9.6bp) > 0, Newey-West t (lag 5), evaluated strictly over matched official dates where all 5 sub-books are live (selected as single primary challenger arm from Part 1 1-year causal backtest: +12.02%/yr, NW t=1.803 vs B0, lower turnover & MaxDD)",
+  "secondary_hybrid_arm": "p1_garp_hybrid_top25 - v2_baseline_top25 daily net (9.6bp) > 0, Newey-West t (lag 5) (Part 1 1-year causal backtest: +9.75%/yr vs B0, lowest MaxDD -21.67% vs -24.60%)",
+  "secondary": "p1_avoid_q05_top25 - v2_baseline_top25 (tail-risk guardrail arm); each book vs matched bench_ew; 15.1bp and 20bp cost tiers; subbook_0..4 inception cohort tracker",
+  "sequential_looks": {
+   "2027-05-31": 3.46,
+   "2027-11-30": 2.45,
+   "2028-05-31": 2.0,
+   "2028-11-30": 1.73
+  },
+  "multiple_testing_guard": "p1_garp_top25 is the single pre-registered primary challenger arm tested at the nominal sequential boundary; p1_garp_hybrid_top25 and p1_avoid_q05_top25 are pre-registered secondary/ablation arms interpreted under Holm-Bonferroni step-down if considered for standalone promotion",
+  "futility": "at any look from 2027-11-30: primary t <= -1.0 -> close the challenger arm",
+  "before_first_look": "status and structural counts only in non-test summary (no return statistics printed)",
+  "warm_up": "the first 6 matched 5-subbook sessions after anchor are excluded in formal sequential tests",
+  "matched_window_rule": "paired diffs and bench_ew excess in summary() are computed ONLY over matched dates where all 4 books (all 5 sub-books live) and bench_ew are simultaneously present; subbook_0..4 cohorts track matched single-subbook dates from day 1",
+  "honesty": "paired Top-25 sleeves sharing ~60-85% overlap have tracking-diff sd ~5-8%/yr; a true +2-4%/yr improvement yields expected t ~0.5-1.1 after 1 year, so sequential looks primarily guard against degradation while accumulating clean out-of-sample evidence"
+ },
+ "pre_registration_evidence_2026-12-06": {
+  "artifact": "factor_factory/outputs/p1_challenger_eval_20261206.json",
+  "zero_parameter_tuning": true,
+  "w1a_1y_20251202_20261204_9_6bp": {
+   "B0_profitable_top25": {
+    "cum_net_pct": -3.524,
+    "ann_net_pct": 0.76,
+    "cum_excess_bench_pct": 16.483,
+    "nw_t_bench": 1.542,
+    "max_dd_pct": -24.601,
+    "turnover_ann": 16.123
+   },
+   "L3_garp_quality_gate": {
+    "cum_net_pct": 8.723,
+    "ann_net_pct": 12.78,
+    "cum_diff_vs_B0_pct": 12.247,
+    "ann_diff_vs_B0_pct": 12.02,
+    "nw_t_vs_B0": 1.803,
+    "max_dd_pct": -22.038,
+    "turnover_ann": 15.185
+   },
+   "C_garp_avoid_open3pct": {
+    "cum_net_pct": 6.445,
+    "ann_net_pct": 10.51,
+    "cum_diff_vs_B0_pct": 9.969,
+    "ann_diff_vs_B0_pct": 9.75,
+    "nw_t_vs_B0": 1.324,
+    "max_dd_pct": -21.668,
+    "turnover_ann": 15.235
+   },
+   "L2_open_gap_cap_3pct": {
+    "cum_net_pct": -5.969,
+    "ann_net_pct": -1.96,
+    "cum_diff_vs_B0_pct": -2.446,
+    "ann_diff_vs_B0_pct": -2.72,
+    "nw_t_vs_B0": -0.877,
+    "max_dd_pct": -25.825,
+    "turnover_ann": 15.833
+   }
+  },
+  "w2a_live_overnight_v1_20261116_20261204_note": "Over 14 scorable official overnight_v1 sessions, Core7P top-25 profitable names had near-zero collision with avoid.q05 (0.00% portfolio diff on H=1, +2.1bp mean stock excess on H=5), confirming avoid.q05 acts as a low-friction tail-risk guardrail without hurting normal turnover."
+ },
+ "writes": "factor_factory/data/forward_shadow/challenger_v1/ only",
+ "spec_hash": "7da03a1d22761104",
+ "frozen_at": "2026-12-06T13:28:47.454564+08:00"
+}

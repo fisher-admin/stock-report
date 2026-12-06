@@ -309,6 +309,11 @@ def load_overnight_avoid_signal(
     raw_q02 = avoid.get("q02")
     if not isinstance(raw_q05, list) or not isinstance(raw_q02, list):
         return {**base_empty, "reason": "invalid_avoid_lists", "written_at": written_at}
+    code_pat = re.compile(r"^\d{6}\.(SH|SZ|BJ)$")
+    if any(not isinstance(c, str) or not code_pat.fullmatch(c) for c in raw_q05) or any(
+        not isinstance(c, str) or not code_pat.fullmatch(c) for c in raw_q02
+    ):
+        return {**base_empty, "reason": "corrupt_avoid_element", "written_at": written_at}
     q05 = {c for c in raw_q05 if mg.is_allowed_mandate_code(c)}
     q02 = {c for c in raw_q02 if mg.is_allowed_mandate_code(c)}
     return {
@@ -633,12 +638,18 @@ def replay_books(
       has ``open / pre_close - 1 > 0.03`` or limit-up, keeping each skipped 1/N sleeve in cash until
       that subbook's next rebalance.
     """
+    empty_det = {
+        "subbook_daily": pd.DataFrame(),
+        "completed_roundtrips": {},
+        "active_stock_legs": {},
+        "unclosed_lots": {},
+    }
     if not decisions:
-        return (pd.DataFrame(), {"subbook_daily": pd.DataFrame(), "holding_period_outcomes": {}}) if return_details else pd.DataFrame()
+        return (pd.DataFrame(), empty_det) if return_details else pd.DataFrame()
     anchor = decisions[0]["anchor"]
     sess = [d for d in cal if anchor <= d <= upto]
     if len(sess) < 2:
-        return (pd.DataFrame(), {"subbook_daily": pd.DataFrame(), "holding_period_outcomes": {}}) if return_details else pd.DataFrame()
+        return (pd.DataFrame(), empty_det) if return_details else pd.DataFrame()
     ix = {d: i for i, d in enumerate(sess)}
     Q = quotes_override if quotes_override is not None else {d: fsm.day_quotes(d, fsm._st(d)) for d in sess[1:]}
     uni = {dec["signal_date"]: dec.get("universe", []) for dec in decisions}
@@ -650,6 +661,8 @@ def replay_books(
 
     rows: list[dict[str, Any]] = []
     bench_by_day: dict[str, float] = {}
+    bench_po_by_day: dict[str, float] = {}
+    bench_oc_by_day: dict[str, float] = {}
     last_u: list[str] = []
     for i in range(1, len(sess)):
         d, prev = sess[i], sess[i - 1]
@@ -660,6 +673,8 @@ def replay_books(
         if u and q:
             r = float(np.mean([q[c][2] if c in q else 0.0 for c in u]))
             bench_by_day[d] = r
+            bench_po_by_day[d] = float(np.mean([q[c][0] if c in q else 0.0 for c in u]))
+            bench_oc_by_day[d] = float(np.mean([q[c][1] if c in q else 0.0 for c in u]))
             rows.append({
                 "book": "bench_ew",
                 "date": d,
@@ -671,9 +686,10 @@ def replay_books(
             })
 
     subbook_acc: dict[tuple[str, int, str], dict[str, Any]] = {}
-    # Track stock-level holding-period excess & win rate on primary 9.6bp tag
     primary_tag = next(iter(sides))
-    stock_outcomes: dict[str, list[tuple[float, float]]] = {b: [] for b in books_cfg}
+    completed_roundtrips: dict[str, list[dict[str, Any]]] = {b: [] for b in books_cfg}
+    active_stock_legs: dict[str, list[dict[str, Any]]] = {b: [] for b in books_cfg}
+    unclosed_lots_out: dict[str, int] = {b: 0 for b in books_cfg}
 
     for book, bspec in books_cfg.items():
         acc: dict[str, dict[str, Any]] = {}
@@ -687,9 +703,7 @@ def replay_books(
                     "official": False,
                     "degraded": False,
                     "live": False,
-                    "entry_open_idx": None,
-                    "entry_stocks": set(),
-                    "stock_cum": {},
+                    "open_lots": {},
                 }
                 for k in range(h)
             }
@@ -711,30 +725,20 @@ def replay_books(
 
                 rets, to, nh, offi, degr = [], 0.0, 0.0, True, False
                 cash_sh_sum, skip_gap_sum = 0.0, 0
+                b_po_d = bench_po_by_day.get(d, 0.0)
+                b_oc_d = bench_oc_by_day.get(d, 0.0)
+                b_cc_d = bench_by_day.get(d, 0.0)
+
                 for k, sb in sub.items():
                     V0 = sum(sb["w"].values()) + sb["cash"]
                     dec = todays.get(k)
                     n_skipped_today = 0
                     if dec is not None and book in (dec.get("books") or {}):
-                        # Close out prior stock-level period tracking on primary_tag
-                        if return_details and tag == primary_tag and sb["live"] and sb["entry_stocks"]:
-                            # Grow open leg of current rebalance day before closing period
-                            b_cum = 1.0
-                            e0 = sb["entry_open_idx"]
-                            if e0 is not None:
-                                for idx_s in range(e0, i):
-                                    b_cum *= 1.0 + bench_by_day.get(sess[idx_s], 0.0)
-                                # Approximate open-to-open benchmark by adding today's overnight/day alignment
-                            b_ret = b_cum - 1.0
-                            for sc_code in sb["entry_stocks"]:
-                                r_po_exit = q[sc_code][0] if sc_code in q else 0.0
-                                s_ret = sb["stock_cum"].get(sc_code, 1.0) * (1.0 + r_po_exit) - 1.0
-                                stock_outcomes[book].append((float(s_ret), float(b_ret)))
-
                         L = dec["books"][book]
                         if "industry" in L:
                             L = {**L, "industry": {**ind_known, **L["industry"]}}
                         hold = set(L["hold"])
+                        prev_held_codes = set(sb["w"].keys())
                         w = fsm._grow(sb["w"], q, 0)
                         V = sum(w.values()) + sb["cash"]
                         held_keep = {c for c in w if c in hold and c not in sb["pend"]}
@@ -783,6 +787,7 @@ def replay_books(
                                 break
                             frozen.update(newly_frozen)
                             flex_set -= set(newly_frozen)
+
                         avail = V - sum(frozen.values())
                         sell_exited = sum(w[c] for c in set(w) - set(frozen) - flex_set)
                         tgt = dict(frozen)
@@ -805,12 +810,61 @@ def replay_books(
                         sb["degraded"] = bool(dec.get("degraded", False))
                         sb["live"] = True
                         to += (amt / 2.0) / V if V > 0 else 0.0
+
                         if return_details and tag == primary_tag:
-                            sb["entry_open_idx"] = i
-                            sb["entry_stocks"] = set(newset)
-                            sb["stock_cum"] = {
-                                c: (1.0 + (q[c][1] if c in q else 0.0)) for c in newset
-                            }
+                            now_held = set(sb["w"].keys())
+                            for c_old in sorted(prev_held_codes - now_held):
+                                lot = sb["open_lots"].pop(c_old, None)
+                                r_po = float(q[c_old][0]) if c_old in q else 0.0
+                                if lot is not None:
+                                    s_ret = lot["s_cum"] * (1.0 + r_po) - 1.0
+                                    b_ret = lot["b_cum"] * (1.0 + b_po_d) - 1.0
+                                    completed_roundtrips[book].append({
+                                        "entry_date": lot["entry_date"],
+                                        "exit_date": d,
+                                        "subbook": k,
+                                        "ts_code": c_old,
+                                        "stock_ret": float(s_ret),
+                                        "bench_ret": float(b_ret),
+                                        "delayed_unfreeze": False,
+                                    })
+                                    active_stock_legs[book].append({
+                                        "date": d,
+                                        "subbook": k,
+                                        "ts_code": c_old,
+                                        "leg": "exit_po",
+                                        "stock_ret": r_po,
+                                        "bench_ret": b_po_d,
+                                    })
+                            for c_keep in sorted(prev_held_codes & now_held):
+                                lot = sb["open_lots"].get(c_keep)
+                                r_cc = float(q[c_keep][2]) if c_keep in q else 0.0
+                                if lot is not None:
+                                    lot["s_cum"] *= 1.0 + r_cc
+                                    lot["b_cum"] *= 1.0 + b_cc_d
+                                active_stock_legs[book].append({
+                                    "date": d,
+                                    "subbook": k,
+                                    "ts_code": c_keep,
+                                    "leg": "hold_cc",
+                                    "stock_ret": r_cc,
+                                    "bench_ret": b_cc_d,
+                                })
+                            for c_new in sorted(now_held - prev_held_codes):
+                                r_oc = float(q[c_new][1]) if c_new in q else 0.0
+                                sb["open_lots"][c_new] = {
+                                    "entry_date": d,
+                                    "s_cum": 1.0 + r_oc,
+                                    "b_cum": 1.0 + b_oc_d,
+                                }
+                                active_stock_legs[book].append({
+                                    "date": d,
+                                    "subbook": k,
+                                    "ts_code": c_new,
+                                    "leg": "entry_oc",
+                                    "stock_ret": r_oc,
+                                    "bench_ret": b_oc_d,
+                                })
                     elif sb["live"]:
                         if k == due_k:
                             sb["official"] = False
@@ -829,11 +883,45 @@ def replay_books(
                         else:
                             sb["w"] = {c: v for c, v in fsm._grow(sb["w"], q, 2).items() if v > 0}
                             sb["pend"] &= set(sb["w"])
-                        if return_details and tag == primary_tag and sb["entry_stocks"]:
-                            for sc_code in sb["entry_stocks"]:
-                                sb["stock_cum"][sc_code] = sb["stock_cum"].get(sc_code, 1.0) * (
-                                    1.0 + (q[sc_code][2] if sc_code in q else 0.0)
-                                )
+
+                        if return_details and tag == primary_tag:
+                            for c_ex in sorted(ex):
+                                lot = sb["open_lots"].pop(c_ex, None)
+                                r_po = float(q[c_ex][0]) if c_ex in q else 0.0
+                                if lot is not None:
+                                    s_ret = lot["s_cum"] * (1.0 + r_po) - 1.0
+                                    b_ret = lot["b_cum"] * (1.0 + b_po_d) - 1.0
+                                    completed_roundtrips[book].append({
+                                        "entry_date": lot["entry_date"],
+                                        "exit_date": d,
+                                        "subbook": k,
+                                        "ts_code": c_ex,
+                                        "stock_ret": float(s_ret),
+                                        "bench_ret": float(b_ret),
+                                        "delayed_unfreeze": True,
+                                    })
+                                    active_stock_legs[book].append({
+                                        "date": d,
+                                        "subbook": k,
+                                        "ts_code": c_ex,
+                                        "leg": "unfreeze_exit_po",
+                                        "stock_ret": r_po,
+                                        "bench_ret": b_po_d,
+                                    })
+                            for c_hold in sorted(sb["w"].keys()):
+                                lot = sb["open_lots"].get(c_hold)
+                                r_cc = float(q[c_hold][2]) if c_hold in q else 0.0
+                                if lot is not None:
+                                    lot["s_cum"] *= 1.0 + r_cc
+                                    lot["b_cum"] *= 1.0 + b_cc_d
+                                active_stock_legs[book].append({
+                                    "date": d,
+                                    "subbook": k,
+                                    "ts_code": c_hold,
+                                    "leg": "hold_cc",
+                                    "stock_ret": r_cc,
+                                    "bench_ret": b_cc_d,
+                                })
                     if sb["live"]:
                         V1 = sum(sb["w"].values()) + sb["cash"]
                         sb_ret = V1 / V0 - 1.0 if V0 > 0 else 0.0
@@ -874,6 +962,8 @@ def replay_books(
                         },
                     )
                     a[f"ret_{tag}"] = float(np.mean(rets))
+            if return_details and tag == primary_tag:
+                unclosed_lots_out[book] = sum(len(sb_x["open_lots"]) for sb_x in sub.values())
         rows.extend(acc.values())
 
     daily_df = pd.DataFrame(rows).sort_values(["book", "date"]).reset_index(drop=True) if rows else pd.DataFrame()
@@ -884,8 +974,12 @@ def replay_books(
         if subbook_acc
         else pd.DataFrame()
     )
-    return daily_df, {"subbook_daily": sub_df, "holding_period_outcomes": stock_outcomes}
-
+    return daily_df, {
+        "subbook_daily": sub_df,
+        "completed_roundtrips": completed_roundtrips,
+        "active_stock_legs": active_stock_legs,
+        "unclosed_lots": unclosed_lots_out,
+    }
 
 # ---------------------------------------------------------------------------
 # Fast Zero-Lookahead Panel Scorer (100% Parity with core7p_native_scorer)
@@ -903,6 +997,16 @@ class PreIndexedZeroPaidFinStoreV2(ZeroPaidFinStoreV2):
         self._prep_seed_tables()
 
     def _prep_seed_tables(self) -> None:
+        for sub_k, tbl_prop in (
+            ("seed_income_vip", "inc_raw"),
+            ("seed_fina_indicator_vip", "fi_raw"),
+            ("seed_forecast_vip", "fc_raw"),
+            ("seed_express", "ex_raw"),
+            ("seed_cf_v2", "cf_raw"),
+        ):
+            raw_t = getattr(self, tbl_prop)
+            if not raw_t.empty and "end_date" in raw_t.columns:
+                self._cache[sub_k] = raw_t[raw_t["end_date"].astype(str) >= "20190101"].reset_index(drop=True)
         inc = self.inc_raw.copy()
         if not inc.empty:
             if "report_type" in inc.columns:
@@ -1118,10 +1222,10 @@ class FastCausalScorer:
         self.PC_all = _piv("pre_close")
         self.V_all = _piv("vol")
         self.U_all = (
-            self.uni_all.assign(_u=True)
+            self.uni_all.assign(_u=1)
             .pivot(index="trade_date", columns="ts_code", values="_u")
             .reindex(index=self.sess_idx, columns=self.codes_all)
-            .fillna(False)
+            .notna()
             .to_numpy(dtype=bool)
         )
         # Name map fallback
@@ -1304,17 +1408,20 @@ def _nw_t_safe(x: np.ndarray, lag: int = 5) -> float | None:
     return round(val, 3) if np.isfinite(val) else None
 
 
+MIN_DAYS_FOR_ANNUALIZATION = 20
+
+
 def summarize_window_metrics(
     daily_df: pd.DataFrame,
     books: list[str],
     *,
     baseline_book: str = "B0_profitable_top25",
-    stock_outcomes: dict[str, list[tuple[float, float]]] | None = None,
+    replay_details: dict[str, Any] | None = None,
     date_min: str | None = None,
     date_max: str | None = None,
     nw_lag: int = 5,
 ) -> dict[str, Any]:
-    """Compute matched-date portfolio & stock-level evaluation metrics over ``[date_min, date_max]``."""
+    """Compute matched-date portfolio & exact window-filtered stock-level metrics over ``[date_min, date_max]``."""
     if daily_df is None or daily_df.empty:
         return {"n_matched_days": 0, "books": {}}
     sub = daily_df.copy()
@@ -1334,16 +1441,27 @@ def summarize_window_metrics(
     if len(matched_idx) == 0:
         return {"n_matched_days": 0, "books": {}}
 
-    sub_m = sub[sub["date"].isin(set(matched_idx))].copy()
+    matched_set = set(matched_idx)
+    win_start, win_end = str(matched_idx[0]), str(matched_idx[-1])
+    n_days = int(len(matched_idx))
+    can_ann = n_days >= MIN_DAYS_FOR_ANNUALIZATION
+
+    sub_m = sub[sub["date"].isin(matched_set)].copy()
     out_books: dict[str, Any] = {}
     for b in present_books:
         b_rows = sub_m[sub_m["book"] == b].set_index("date").reindex(matched_idx)
         b_info: dict[str, Any] = {
-            "n_days": int(len(matched_idx)),
+            "n_days": n_days,
             "avg_n_hold": round(float(b_rows["n_hold"].mean()), 2),
-            "turnover_ann_one_way": round(float(b_rows["turnover"].mean() * 244.0), 3),
+            "mean_daily_one_way_turnover_pct": round(float(b_rows["turnover"].mean() * 100.0), 3),
+            "turnover_ann_one_way": round(float(b_rows["turnover"].mean() * 244.0), 3) if can_ann else None,
             "avg_cash_share": round(float(b_rows["cash_share"].mean()), 4) if "cash_share" in b_rows else None,
             "total_skipped_gap_buys": int(b_rows["n_skipped_gap"].sum()) if "n_skipped_gap" in b_rows else 0,
+            "annualization_policy": (
+                "both geometric ((1+cum)^(244/n)-1) and arithmetic (mean*244) reported"
+                if can_ann
+                else f"suppressed (n_days={n_days} < {MIN_DAYS_FOR_ANNUALIZATION}; short window reports cumulative returns only)"
+            ),
             "costs": {},
         }
         for tag in ("9.6bp", "15.1bp", "20bp"):
@@ -1356,15 +1474,17 @@ def summarize_window_metrics(
             ex_bench = rb - r_bench
             cum_net = float(np.prod(1.0 + rb) - 1.0)
             cum_bench = float(np.prod(1.0 + r_bench) - 1.0)
+            ann_geom = round(float((1.0 + cum_net) ** (244.0 / n_days) - 1.0) * 100.0, 2) if (can_ann and cum_net > -1.0) else None
             c_rec: dict[str, Any] = {
                 "cum_net_pct": round(cum_net * 100.0, 3),
-                "ann_net_pct": round(float(np.mean(rb)) * 244.0 * 100.0, 2),
+                "ann_geom_net_pct": ann_geom,
+                "ann_arith_net_pct": round(float(np.mean(rb)) * 244.0 * 100.0, 2) if can_ann else None,
                 "cum_bench_pct": round(cum_bench * 100.0, 3),
                 "cum_excess_vs_bench_pct": round((cum_net - cum_bench) * 100.0, 3),
-                "ann_excess_vs_bench_pct": round(float(np.mean(ex_bench)) * 244.0 * 100.0, 2),
-                "nw_t_vs_bench": _nw_t_safe(ex_bench, lag=nw_lag),
-                "sharpe_net": _sharpe(rb),
-                "ir_vs_bench": _sharpe(ex_bench),
+                "ann_arith_excess_vs_bench_pct": round(float(np.mean(ex_bench)) * 244.0 * 100.0, 2) if can_ann else None,
+                "nw_t_vs_bench": _nw_t_safe(ex_bench, lag=nw_lag) if can_ann else None,
+                "sharpe_net": _sharpe(rb) if can_ann else None,
+                "ir_vs_bench": _sharpe(ex_bench) if can_ann else None,
                 "max_drawdown_pct": round(_max_drawdown(rb) * 100.0, 3),
                 "daily_beat_bench_rate": round(float(np.mean(ex_bench > 0.0)), 4),
                 "daily_win_rate": round(float(np.mean(rb > 0.0)), 4),
@@ -1374,30 +1494,70 @@ def summarize_window_metrics(
                 diff_b0 = rb - r0
                 cum_b0 = float(np.prod(1.0 + r0) - 1.0)
                 c_rec["cum_diff_vs_B0_pct"] = round((cum_net - cum_b0) * 100.0, 3)
-                c_rec["ann_diff_vs_B0_pct"] = round(float(np.mean(diff_b0)) * 244.0 * 100.0, 2)
-                c_rec["nw_t_vs_B0"] = _nw_t_safe(diff_b0, lag=nw_lag)
+                c_rec["ann_arith_diff_vs_B0_pct"] = round(float(np.mean(diff_b0)) * 244.0 * 100.0, 2) if can_ann else None
+                c_rec["nw_t_vs_B0"] = _nw_t_safe(diff_b0, lag=nw_lag) if can_ann else None
                 c_rec["daily_beat_B0_rate"] = round(float(np.mean(diff_b0 > 0.0)), 4)
             b_info["costs"][tag] = c_rec
 
-        if stock_outcomes is not None and b in stock_outcomes and stock_outcomes[b]:
-            pairs = stock_outcomes[b]
-            s_rets = np.array([p[0] for p in pairs], dtype=np.float64)
-            b_rets = np.array([p[1] for p in pairs], dtype=np.float64)
+        if replay_details is not None:
+            all_rt = (replay_details.get("completed_roundtrips") or {}).get(b) or []
+            win_rt = [
+                r for r in all_rt
+                if str(r["entry_date"]) >= win_start and str(r["exit_date"]) <= win_end
+            ]
+            all_legs = (replay_details.get("active_stock_legs") or {}).get(b) or []
+            win_legs = [r for r in all_legs if str(r["date"]) in matched_set]
+            rt_summary: dict[str, Any] = {
+                "n_completed_roundtrips_in_window": int(len(win_rt)),
+                "n_delayed_unfreeze_exits_in_window": int(sum(1 for r in win_rt if r.get("delayed_unfreeze"))),
+                "benchmark_alignment": "exact universe equal-weight open-to-open over identical [entry_date open, exit_date open]",
+            }
+            if win_rt:
+                s_rets = np.array([r["stock_ret"] for r in win_rt], dtype=np.float64)
+                b_rets = np.array([r["bench_ret"] for r in win_rt], dtype=np.float64)
+                rt_summary.update({
+                    "roundtrip_win_rate": round(float(np.mean(s_rets > 0.0)), 4),
+                    "roundtrip_beat_bench_rate": round(float(np.mean(s_rets > b_rets)), 4),
+                    "mean_roundtrip_ret_pct": round(float(np.mean(s_rets)) * 100.0, 3),
+                    "mean_roundtrip_excess_pct": round(float(np.mean(s_rets - b_rets)) * 100.0, 3),
+                })
+            else:
+                rt_summary.update({
+                    "roundtrip_win_rate": None,
+                    "roundtrip_beat_bench_rate": None,
+                    "mean_roundtrip_ret_pct": None,
+                    "mean_roundtrip_excess_pct": None,
+                })
+
+            leg_summary: dict[str, Any] = {
+                "n_active_stock_legs_in_window": int(len(win_legs)),
+                "leg_alignment": "exact same-session leg (entry_oc vs bench_oc, hold_cc vs bench_cc, exit_po vs bench_po)",
+            }
+            if win_legs:
+                ls = np.array([r["stock_ret"] for r in win_legs], dtype=np.float64)
+                lb = np.array([r["bench_ret"] for r in win_legs], dtype=np.float64)
+                leg_summary.update({
+                    "leg_win_rate": round(float(np.mean(ls > 0.0)), 4),
+                    "leg_beat_bench_rate": round(float(np.mean(ls > lb)), 4),
+                    "mean_leg_excess_bps": round(float(np.mean(ls - lb)) * 10000.0, 2),
+                })
+            else:
+                leg_summary.update({
+                    "leg_win_rate": None,
+                    "leg_beat_bench_rate": None,
+                    "mean_leg_excess_bps": None,
+                })
             b_info["stock_level"] = {
-                "n_completed_position_periods": int(len(pairs)),
-                "stock_win_rate": round(float(np.mean(s_rets > 0.0)), 4),
-                "stock_beat_bench_rate": round(float(np.mean(s_rets > b_rets)), 4),
-                "mean_stock_period_ret_pct": round(float(np.mean(s_rets)) * 100.0, 3),
-                "mean_stock_excess_pct": round(float(np.mean(s_rets - b_rets)) * 100.0, 3),
+                "completed_roundtrips_in_window": rt_summary,
+                "matched_window_stock_legs": leg_summary,
             }
         out_books[b] = b_info
 
     return {
-        "date_range": [str(matched_idx[0]), str(matched_idx[-1])],
-        "n_matched_days": int(len(matched_idx)),
+        "date_range": [win_start, win_end],
+        "n_matched_days": n_days,
         "books": out_books,
     }
-
 
 def _write_json_atomic(path: Path, obj: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1430,11 +1590,12 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
     scorer = FastCausalScorer(ws=ws, min_signal_date="20251124", max_signal_date="20261204")
     t_init = time.time()
 
-    # Verify exact parity against core7p_native_scorer.score_date on a historical and a forward date
+    # Verify exact parity against core7p_native_scorer.score_date with untouched ZeroPaidFinStoreV2
+    raw_ref_store = ZeroPaidFinStoreV2(workspace=ws)
     parity_checks: dict[str, Any] = {}
     for pd_check in ("20260601", "20261204"):
         fast_df, _ = scorer.score_date_causal(pd_check, use_stored_v2=False)
-        ref_df, _ = cn.score_date(pd_check, ws=ws, store=scorer.store, cfg=scorer.cfg)
+        ref_df, _ = cn.score_date(pd_check, ws=ws, store=raw_ref_store, cfg=scorer.cfg)
         m = fast_df[["ts_code", "core7p_native", "dedt_ttm", "dedt_yoy", "roe_dedt", "ocf_ttm"]].merge(
             ref_df[["ts_code", "core7p_native", "dedt_ttm", "dedt_yoy", "roe_dedt", "ocf_ttm"]],
             on="ts_code",
@@ -1471,11 +1632,15 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
     # Anchor 2025-12-01 .. 2026-12-04 (50 rebalance periods, 245 daily settled sessions)
     # Historical (< 2026-11-16) vs Live overnight_v1 (>= 2026-11-16) kept strictly separated!
     # ------------------------------------------------------------------
+    scorable_set = set(scorer.db_by_day.keys()) | {
+        p.stem.split("_")[2] for p in (ws / "factor_factory/data/forward_shadow/v2/scores").glob("v2_scores_*.parquet")
+    }
     w1_sessions = [d for d in cal if "20251201" <= d <= "20261204"]
-    w1_reb_dates = w1_sessions[::H]  # 50 weekly rebalance dates across 1 full year
-    # Union of dates to score: w1_reb_dates + all 24 v1_dates + all 15 ovn_dates + pre-20261116 5-subbook warm-up
-    live_warmup_sessions = [d for d in cal if "20261109" <= d <= "20261204"]
-    all_score_dates = sorted(set(w1_reb_dates) | set(v1_dates) | set(ovn_dates) | set(live_warmup_sessions))
+    w1_reb_dates = [d for d in w1_sessions[::H] if d in scorable_set]
+    v1_scorable = [d for d in v1_dates if d in scorable_set]
+    ovn_scorable = [d for d in ovn_dates if d in scorable_set]
+    ovn_skipped = sorted(set(ovn_dates) - set(ovn_scorable))
+    all_score_dates = sorted(set(w1_reb_dates) | set(v1_scorable) | set(ovn_scorable))
 
     scored_dfs: dict[str, pd.DataFrame] = {}
     scored_meta: dict[str, dict[str, Any]] = {}
@@ -1487,17 +1652,36 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
     def _make_decisions(sig_dates: list[str], rhythm_h: int, strategy_keys: list[str]) -> tuple[list[dict], dict[str, Any]]:
         anchor = sig_dates[0]
         decs = []
-        diag_counts = {"overnight_used_days": 0, "daily_proxy_days": 0, "garp_shortfall_days": 0, "max_garp_shortfall": 0}
+        per_book_avoid = {
+            sk: {
+                "avoid_source": P1_STRATEGY_SPECS[sk]["avoid_source"] or "none",
+                "rebalances_with_active_avoid_q05": 0,
+                "fresh_top25_slots_changed_by_avoid_q05": 0,
+            }
+            for sk in strategy_keys
+        }
+        diag_counts: dict[str, Any] = {
+            "available_live_overnight_v1_rebalances": 0,
+            "available_pre20261116_daily_proxy_rebalances": 0,
+            "garp_shortfall_days": 0,
+            "max_garp_shortfall": 0,
+            "per_book_avoid_application": per_book_avoid,
+        }
         for d in sig_dates:
             df_d = scored_dfs[d]
             after = [x for x in cal if x > d]
             dl = fs.entry_deadline(after)
             ovn = load_overnight_avoid_signal(d, signals_dir=ovn_dir, entry_deadline=dl)
             if ovn["used"]:
-                diag_counts["overnight_used_days"] += 1
-            d_proxy = compute_daily_tail_proxy(scorer.all_px, d, universe_codes=df_d["ts_code"].tolist())
-            if d < "20261116" and d_proxy["n_q05"] > 0:
-                diag_counts["daily_proxy_days"] += 1
+                diag_counts["available_live_overnight_v1_rebalances"] += 1
+            need_proxy = any(P1_STRATEGY_SPECS[sk]["avoid_source"] == "daily_proxy" for sk in strategy_keys)
+            d_proxy = (
+                compute_daily_tail_proxy(scorer.all_px, d, universe_codes=df_d["ts_code"].tolist())
+                if (need_proxy and d < "20261116")
+                else {"q05": set(), "q02": set(), "n_q05": 0, "n_q02": 0}
+            )
+            if need_proxy and d < "20261116" and d_proxy["n_q05"] > 0:
+                diag_counts["available_pre20261116_daily_proxy_rebalances"] += 1
 
             if rhythm_h == 1:
                 k = 0
@@ -1510,7 +1694,6 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
                 if sp["avoid_source"] == "overnight_v1":
                     q05, q02 = ovn["q05"], ovn["q02"]
                 elif sp["avoid_source"] == "daily_proxy":
-                    # Strictly historical proxy (< 2026-11-16); never mixed with live overnight_v1
                     q05 = d_proxy["q05"] if d < "20261116" else set()
                     q02 = d_proxy["q02"] if d < "20261116" else set()
                 else:
@@ -1523,6 +1706,19 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
                     exit_q02=sp["exit_q02"],
                     max_buy_gap=sp["max_buy_gap"],
                 )
+                if q05:
+                    per_book_avoid[sk]["rebalances_with_active_avoid_q05"] += 1
+                    bl_no_av = build_p1_book_list(
+                        df_d,
+                        mode=sp["mode"],
+                        avoid_q05=set(),
+                        avoid_q02=set(),
+                        exit_q02=False,
+                        max_buy_gap=sp["max_buy_gap"],
+                    )
+                    t_with = set(select_constrained_target(bl["entry"], bl["industry"], set(), hold_order=bl.get("hold_order")))
+                    t_no = set(select_constrained_target(bl_no_av["entry"], bl_no_av["industry"], set(), hold_order=bl_no_av.get("hold_order")))
+                    per_book_avoid[sk]["fresh_top25_slots_changed_by_avoid_q05"] += int(len(t_with - t_no))
                 if bl.get("garp_shortfall", 0) > 0:
                     diag_counts["garp_shortfall_days"] += 1
                     diag_counts["max_garp_shortfall"] = max(diag_counts["max_garp_shortfall"], int(bl["garp_shortfall"]))
@@ -1548,7 +1744,7 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
         w1_decs, cal, "20261204", w1_books_cfg, h=1, quotes_override=quotes_cache, return_details=True
     )
     res_w1_full_year = summarize_window_metrics(
-        w1_daily, w1_keys_core, stock_outcomes=w1_det["holding_period_outcomes"]
+        w1_daily, w1_keys_core, replay_details=w1_det
     )
 
     # 1B. Strictly Historical Pre-Overnight Window (2025-12-01 .. 2026-11-13) including daily_tail_q05 proxy
@@ -1560,19 +1756,19 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
         h=1, quotes_override=quotes_cache, return_details=True,
     )
     res_hist_only = summarize_window_metrics(
-        hist_daily, hist_keys, stock_outcomes=hist_det["holding_period_outcomes"], date_max="20261113"
+        hist_daily, hist_keys, replay_details=hist_det, date_max="20261113"
     )
 
     # 1C. All 24 v1_scores sessions (2026-10-14 .. 2026-12-04), H=5 staggered subbooks
     v1_keys = list(P1_STRATEGY_SPECS.keys())
-    v1_decs, v1_diag = _make_decisions(v1_dates, rhythm_h=H, strategy_keys=v1_keys)
+    v1_decs, v1_diag = _make_decisions(v1_scorable, rhythm_h=H, strategy_keys=v1_keys)
     v1_daily, v1_det = replay_books(
         v1_decs, cal, "20261204", P1_STRATEGY_SPECS, h=H, quotes_override=quotes_cache, return_details=True
     )
     res_v1_window = summarize_window_metrics(
         v1_daily,
         ["B0_profitable_top25", "L1_avoid_q05_gate", "L1b_avoid_q05_exit_q02", "L2_open_gap_cap_3pct", "L3_garp_quality_gate", "C_garp_avoid_open3pct"],
-        stock_outcomes=v1_det["holding_period_outcomes"],
+        replay_details=v1_det,
     )
 
     # ------------------------------------------------------------------
@@ -1583,22 +1779,22 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
     #   (ii) Daily-rebalanced signal efficacy check (H=1) isolating single-day T+1 execution of all 15 signals.
     # ------------------------------------------------------------------
     live_keys = ["B0_profitable_top25", "L1_avoid_q05_gate", "L1b_avoid_q05_exit_q02", "L2_open_gap_cap_3pct", "L3_garp_quality_gate", "C_garp_avoid_open3pct"]
-    ovn_decs_h5, ovn_diag_h5 = _make_decisions(ovn_dates, rhythm_h=H, strategy_keys=live_keys)
+    ovn_decs_h5, ovn_diag_h5 = _make_decisions(ovn_scorable, rhythm_h=H, strategy_keys=live_keys)
     ovn_daily_h5, ovn_det_h5 = replay_books(
         ovn_decs_h5, cal, "20261204", {k: P1_STRATEGY_SPECS[k] for k in live_keys},
         h=H, quotes_override=quotes_cache, return_details=True,
     )
     res_w2_ovn_h5 = summarize_window_metrics(
-        ovn_daily_h5, live_keys, stock_outcomes=ovn_det_h5["holding_period_outcomes"], nw_lag=3
+        ovn_daily_h5, live_keys, replay_details=ovn_det_h5, nw_lag=3
     )
 
-    ovn_decs_h1, _ = _make_decisions(ovn_dates, rhythm_h=1, strategy_keys=live_keys)
+    ovn_decs_h1, _ = _make_decisions(ovn_scorable, rhythm_h=1, strategy_keys=live_keys)
     ovn_daily_h1, ovn_det_h1 = replay_books(
         ovn_decs_h1, cal, "20261204", {k: P1_STRATEGY_SPECS[k] for k in live_keys},
         h=1, quotes_override=quotes_cache, return_details=True,
     )
     res_w2_ovn_h1 = summarize_window_metrics(
-        ovn_daily_h1, live_keys, stock_outcomes=ovn_det_h1["holding_period_outcomes"], nw_lag=3
+        ovn_daily_h1, live_keys, replay_details=ovn_det_h1, nw_lag=3
     )
 
     # ------------------------------------------------------------------
@@ -1615,7 +1811,7 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
         h=H, quotes_override=quotes_cache, return_details=True,
     )
     res_w2_v2_h5 = summarize_window_metrics(
-        v2_daily_h5, live_keys, stock_outcomes=v2_det_h5["holding_period_outcomes"], nw_lag=1
+        v2_daily_h5, live_keys, replay_details=v2_det_h5, nw_lag=1
     )
 
     v2_decs_h1, _ = _make_decisions(v2_dates, rhythm_h=1, strategy_keys=live_keys)
@@ -1624,7 +1820,7 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
         h=1, quotes_override=quotes_cache, return_details=True,
     )
     res_w2_v2_h1 = summarize_window_metrics(
-        v2_daily_h1, live_keys, stock_outcomes=v2_det_h1["holding_period_outcomes"], nw_lag=2
+        v2_daily_h1, live_keys, replay_details=v2_det_h1, nw_lag=2
     )
 
     # Verify exact match of B0_profitable_top25 in Window 2B (H=5) against stored v2/daily.parquet!
@@ -1654,6 +1850,7 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
             "cross_section_scoring": round(t_scored - t_init, 2),
             "total": round(time.time() - t0, 2),
             "n_unique_cross_sections_scored": len(all_score_dates),
+            "skipped_missing_daily_basic_dates": ovn_skipped,
         },
         "parity_vs_core7p_native_scorer": parity_checks,
         "v2_ledger_exact_reproduction_check": {
@@ -1667,7 +1864,7 @@ def run_empirical_eval(ws: Path, out_path: Path) -> dict[str, Any]:
         ),
         "windows": {
             "W1A_full_1y_weekly_rebalance_20251201_20261204": {
-                "description": "50 weekly (5-session) rebalances across 2025-12-01..2026-12-04 settled daily (245 days); C_garp_avoid_open3pct uses causal overnight_v1 ONLY when >= 2026-11-16",
+                "description": "50 weekly (5-session) rebalances across 2025-12-01..2026-12-04 settled daily (245 days); C_garp_avoid_open3pct applies real causal overnight_v1 ONLY on the 3 rebalances >= 2026-11-16 (0 historical proxies used), so full-year C vs L3 reflects L2 open-gap cap across 50 rebalances + L1 on 3 rebalances",
                 "n_rebalances": len(w1_reb_dates),
                 "diagnostics": w1_diag,
                 "metrics": res_w1_full_year,

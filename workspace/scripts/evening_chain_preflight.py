@@ -43,14 +43,21 @@ FROZEN_SHADOW_CONTRACTS = (
     "factor_factory/contracts/forward_shadow_cohort_v1.json",
     "factor_factory/contracts/forward_shadow_multi_v1.json",
     "factor_factory/contracts/forward_shadow_v2.json",
+    "factor_factory/contracts/forward_shadow_challenger_v1.json",
     "factor_factory/scripts/aegis_scorer.py",
     "factor_factory/scripts/forward_shadow.py",
     "factor_factory/scripts/forward_shadow_multi.py",
     "factor_factory/scripts/forward_shadow_v2.py",
+    "factor_factory/scripts/forward_shadow_challenger_v1.py",
+    "factor_factory/scripts/core7p_p1_enhancements.py",
     "factor_factory/scripts/core7p_native_scorer.py",
     "factor_factory/scripts/zero_paid_fin_v2.py",
 )
 V2_SHADOW_CONTRACT = "factor_factory/contracts/forward_shadow_v2.json"
+HASHED_SHADOW_CONTRACTS = (
+    "factor_factory/contracts/forward_shadow_v2.json",
+    "factor_factory/contracts/forward_shadow_challenger_v1.json",
+)
 
 COPILOT_PROBE = f"""
 import sys
@@ -197,22 +204,23 @@ def check_shadow_contracts() -> list[str]:
         ).returncode == 0
         if not (tracked and clean):
             issues.append(f"冻结前向影子合同未提交或被修改：{rel}（夜间影子将拒绝运行；请先 git commit）")
-    v2_path = WORKSPACE / V2_SHADOW_CONTRACT
-    if v2_path.is_file():
-        try:
-            v2_obj = json.loads(v2_path.read_text(encoding="utf-8"))
-            if not isinstance(v2_obj, dict):
-                raise ValueError("not a JSON object")
-            stored_hash = v2_obj.get("spec_hash")
-            body = {k: v for k, v in v2_obj.items() if k not in ("spec_hash", "frozen_at")}
-            calc_hash = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
-            if not stored_hash or stored_hash != calc_hash:
-                issues.append(
-                    f"冻结前向影子合同 spec_hash 校验失败：{V2_SHADOW_CONTRACT}"
-                    f"（stored={stored_hash!r} != calc={calc_hash!r}）"
-                )
-        except Exception as exc:  # noqa: BLE001
-            issues.append(f"冻结前向影子合同损坏：{V2_SHADOW_CONTRACT}（{exc}）")
+    for hc_rel in HASHED_SHADOW_CONTRACTS:
+        hc_path = WORKSPACE / hc_rel
+        if hc_path.is_file():
+            try:
+                hc_obj = json.loads(hc_path.read_text(encoding="utf-8"))
+                if not isinstance(hc_obj, dict):
+                    raise ValueError("not a JSON object")
+                stored_hash = hc_obj.get("spec_hash")
+                body = {k: v for k, v in hc_obj.items() if k not in ("spec_hash", "frozen_at")}
+                calc_hash = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
+                if not stored_hash or stored_hash != calc_hash:
+                    issues.append(
+                        f"冻结前向影子合同 spec_hash 校验失败：{hc_rel}"
+                        f"（stored={stored_hash!r} != calc={calc_hash!r}）"
+                    )
+            except Exception as exc:  # noqa: BLE001
+                issues.append(f"冻结前向影子合同损坏：{hc_rel}（{exc}）")
     return issues
 
 
@@ -358,11 +366,21 @@ def check_price_crosscheck(now: datetime | None = None) -> list[str]:
     open_dates = _collect_open_dates()
     today_ymd = now_dt.strftime("%Y%m%d")
     hm = now_dt.strftime("%H:%M")
-    if today_ymd in set(open_dates) and hm >= "23:05":
+    if not open_dates:
+        issues.append("无法从交易日历解析应核对交易日（日历缺失或为空），无法验证价格交叉核对新鲜度")
+        expected_min_day = None
+    elif max(open_dates) < today_ymd:
+        issues.append(f"交易日历覆盖已过期（最晚开市日 {max(open_dates)} 早于当前 {today_ymd}），无法验证价格交叉核对新鲜度")
+        expected_min_day = None
+    elif today_ymd in set(open_dates) and hm >= "23:05":
         expected_min_day = today_ymd
     else:
         expected_min_day = max((d for d in open_dates if d < today_ymd), default=None)
-    if valid_report_day and expected_min_day is not None and report_day < expected_min_day:
+        if expected_min_day is None:
+            issues.append(f"交易日历缺少早于 {today_ymd} 的历史开市日，无法验证价格交叉核对新鲜度")
+    if valid_report_day and report_day > today_ymd:
+        issues.append(f"最新价格交叉核对报告日期超前于当前日期：{newest.name}（当前 {today_ymd}）")
+    elif valid_report_day and expected_min_day is not None and report_day < expected_min_day:
         issues.append(f"最新价格交叉核对报告滞后：最新为 {newest.name}，应不早于 crosscheck_{expected_min_day}.json")
 
     verdict = payload.get("verdict")

@@ -17,7 +17,8 @@ export PYTHONDONTWRITEBYTECODE=1
 DEFAULT_WS="/srv/hermes-stock/workspace"
 [ -d "$DEFAULT_WS" ] || DEFAULT_WS="$HOME/.openclaw/workspace"
 WS="${STOCK_SYSTEM_WORKSPACE_FORCE:-$DEFAULT_WS}"
-DEFAULT_PY="$WS/.venv-stock/bin/python"
+DEFAULT_PY="/srv/hermes-stock/stock-system/venv/bin/python"
+[ -x "$DEFAULT_PY" ] || DEFAULT_PY="$WS/.venv-stock/bin/python"
 [ -x "$DEFAULT_PY" ] || DEFAULT_PY="$HOME/.openclaw/venv/bin/python"
 PY="${STOCK_SYSTEM_PYTHON_FORCE:-$DEFAULT_PY}"
 export STOCK_SYSTEM_WORKSPACE="$WS" OPENCLAW_WORKSPACE_DIR="$WS" AEGIS_WORKSPACE="$WS"
@@ -110,7 +111,7 @@ case "$STATUS" in
   waiting_for_*)
     [ "$MODE" = "premarket" ] && [ "$((10#$(date +%H%M)))" -ge 840 ] && MSG="⏳ 【Core7P-P1挑战者影子】$D 仍在等待（$STATUS），09:36 兜底"
     ;;
-  already_decided|not_a_session_today) ;;
+  already_decided|not_a_session_today|before_inception) ;;
   *) MSG="⚠️ 【Core7P-P1挑战者影子】$D 状态: ${STATUS:-unknown}" ;;
 esac
 
@@ -118,6 +119,7 @@ LEDGER=(factor_factory/data/forward_shadow/challenger_v1)
 if [ -n "$(git status --porcelain -- "${LEDGER[@]}" 2>/dev/null)" ]; then
   COMMIT_OK=0
   for attempt in 1 2 3; do
+    for _ in 1 2 3 4 5; do [ -e "$WS/.git/index.lock" ] || break; sleep 2; done
     if git add -- "${LEDGER[@]}" 2>/dev/null && git commit -q -m "chore(forward-shadow-challenger-v1): ${D:-unknown} $MODE" -- "${LEDGER[@]}" 2>/dev/null; then
       COMMIT_OK=1
       break

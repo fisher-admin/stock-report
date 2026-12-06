@@ -352,6 +352,69 @@ class Core7PP1EnhancementsTests(unittest.TestCase):
         self.assertEqual(int(row["n_skipped_gap"]), 2)
         self.assertAlmostEqual(float(row["cash_share"]), round(2.0 / (23.0 * 1.01 + 2.0), 6), places=5)
 
+    def test_corrupt_overnight_avoid_element_fails_closed(self):
+        deadline = datetime(2026, 12, 7, 9, 30, tzinfo=fs.TZ)
+        with tempfile.TemporaryDirectory() as td:
+            sdir = Path(td)
+            bad = {
+                "signal_date": "20261204",
+                "official": True,
+                "test": False,
+                "written_at": "2026-12-04T14:47:35+08:00",
+                "avoid": {"q05": ["600000.SH", 123], "q02": ["000001.SZ"]},
+            }
+            (sdir / "20261204.json").write_text(json.dumps(bad))
+            res = p1.load_overnight_avoid_signal("20261204", sdir, deadline)
+            self.assertFalse(res["used"])
+            self.assertEqual(res["reason"], "corrupt_avoid_element")
+
+    def test_stock_roundtrip_waits_for_delayed_unfreeze_matches_open_to_open_bench_and_filters_window(self):
+        df = _make_df(30)
+        codes = df["ts_code"].tolist()
+        L_first = p1.build_p1_book_list(df, mode="profit", size=2, hold_rank=2, cap=2)
+        df2 = df.copy()
+        df2["core7p_native"] = np.linspace(0.05, 0.95, 30)
+        L_second = p1.build_p1_book_list(df2, mode="profit", size=2, hold_rank=2, cap=2)
+
+        c_sellable = L_first["entry"][0]
+        c_frozen = L_first["entry"][1]
+        cal = ["20261102", "20261103", "20261104", "20261105"]
+        q1 = {c: (0.0, (0.10 if c == c_sellable else (-0.05 if c == c_frozen else 0.0)), 0.0, True, True) for c in codes}
+        q2 = {
+            c: (
+                (0.02 if c == c_sellable else (-0.10 if c == c_frozen else 0.01)),
+                0.0,
+                (-0.10 if c == c_frozen else 0.01),
+                True,
+                (c != c_frozen),
+            )
+            for c in codes
+        }
+        q3 = {c: ((-0.03 if c == c_frozen else 0.0), 0.0, 0.0, True, True) for c in codes}
+
+        decs = [
+            {"signal_date": "20261102", "anchor": "20261102", "subbook": 0, "universe": codes, "books": {"B0_profitable_top25": L_first}, "official_books": {"B0_profitable_top25": True}, "degraded": False},
+            {"signal_date": "20261103", "anchor": "20261102", "subbook": 0, "universe": codes, "books": {"B0_profitable_top25": L_second}, "official_books": {"B0_profitable_top25": True}, "degraded": False},
+        ]
+        daily, det = p1.replay_books(
+            decs, cal, "20261105", {"B0_profitable_top25": {"max_buy_gap": None}},
+            sides={"9.6bp": 0.0}, h=1, quotes_override={"20261103": q1, "20261104": q2, "20261105": q3}, return_details=True,
+        )
+        rts = det["completed_roundtrips"]["B0_profitable_top25"]
+        by_c = {r["ts_code"]: r for r in rts}
+        self.assertEqual(by_c[c_sellable]["exit_date"], "20261104")
+        self.assertFalse(by_c[c_sellable]["delayed_unfreeze"])
+        self.assertAlmostEqual(by_c[c_sellable]["stock_ret"], 1.10 * 1.02 - 1.0, places=12)
+        self.assertEqual(by_c[c_frozen]["exit_date"], "20261105")
+        self.assertTrue(by_c[c_frozen]["delayed_unfreeze"])
+        self.assertAlmostEqual(by_c[c_frozen]["stock_ret"], 0.95 * 0.90 * 0.97 - 1.0, places=12)
+
+        m_short = p1.summarize_window_metrics(daily, ["B0_profitable_top25"], replay_details=det, date_min="20261103", date_max="20261104")
+        b_m = m_short["books"]["B0_profitable_top25"]
+        self.assertEqual(b_m["stock_level"]["completed_roundtrips_in_window"]["n_completed_roundtrips_in_window"], 1)
+        self.assertIsNone(b_m["costs"]["9.6bp"]["ann_arith_net_pct"])
+        self.assertIsNone(b_m["costs"]["9.6bp"]["sharpe_net"])
+
 
 if __name__ == "__main__":
     unittest.main()

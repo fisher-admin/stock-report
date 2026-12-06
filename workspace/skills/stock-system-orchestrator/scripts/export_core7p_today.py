@@ -348,15 +348,22 @@ def _build_matched_window(w: Path, sd: str) -> dict:
         "ew6_retain_net_pct": _round2(ew6_raw) if ew6_raw is not None else None,
         "bench_ew_pct": _round2(bench_ew_pct),
         "top25_excess_pct": _round2(top25_net_pct - bench_ew_pct),
-        "unaligned_bench_sessions": bench_total_sessions,
+        "unaligned_bench_sessions": sum(
+            1 for d, bks in raw_by_date.items() if bks.get("bench_ew") is not None and d not in set(matched_dates)
+        ),
         "note": MATCHED_WINDOW_OK_NOTE,
     }
 
 
-def _code_set(raw) -> set[str]:
+def _strict_code_set(raw) -> set[str] | None:
     if not isinstance(raw, list):
-        return set()
-    return {c for c in raw if isinstance(c, str) and TS_CODE_RE.fullmatch(c)}
+        return None
+    out: set[str] = set()
+    for c in raw:
+        if not isinstance(c, str) or not TS_CODE_RE.fullmatch(c):
+            return None
+        out.add(c)
+    return out
 
 
 def _apply_overnight_overlay(w: Path, sd: str, holdings: list[dict]) -> dict:
@@ -388,9 +395,13 @@ def _apply_overnight_overlay(w: Path, sd: str, holdings: list[dict]) -> dict:
         return _fallback()
 
     raw_avoid = sig_obj.get("avoid")
-    avoid = raw_avoid if isinstance(raw_avoid, dict) else {}
-    q02_set = _code_set(avoid.get("q02"))
-    q05_set = _code_set(avoid.get("q05")) | q02_set
+    if not isinstance(raw_avoid, dict):
+        return _fallback()
+    q02_set = _strict_code_set(raw_avoid.get("q02"))
+    q05_raw = _strict_code_set(raw_avoid.get("q05"))
+    if q02_set is None or q05_raw is None:
+        return _fallback()
+    q05_set = q05_raw | q02_set
 
     flagged_q02: set[str] = set()
     flagged_q05: set[str] = set()

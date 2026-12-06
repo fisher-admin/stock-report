@@ -438,7 +438,7 @@ class T(unittest.TestCase):
         self.assertEqual(mw["ew6_retain_net_pct"], -1.86)
         self.assertEqual(mw["bench_ew_pct"], -3.76)
         self.assertEqual(mw["top25_excess_pct"], -0.06)
-        self.assertEqual(mw["unaligned_bench_sessions"], 6)
+        self.assertEqual(mw["unaligned_bench_sessions"], 4)
         self.assertIn("同日期对齐净值", mw["note"])
         self.assertEqual(o["matched_window"], mw)
 
@@ -465,7 +465,7 @@ class T(unittest.TestCase):
         self.assertEqual(rc, 0)
         mw_one = json.loads(self.out.read_text(encoding="utf-8"))["matched_window"]
         self.assertEqual((mw_one["status"], mw_one["sessions"], mw_one["from_date"], mw_one["to_date"]), ("ok", 1, "20261203", "20261203"))
-        self.assertEqual(mw_one["unaligned_bench_sessions"], 5)
+        self.assertEqual(mw_one["unaligned_bench_sessions"], 4)
         self.assertEqual(mw_one["top25_net_pct"], 0.89)
         self.assertEqual(mw_one["bench_ew_pct"], 0.08)
 
@@ -498,7 +498,7 @@ class T(unittest.TestCase):
         self.assertEqual(rc, 0)
         mw_part = json.loads(self.out.read_text(encoding="utf-8"))["matched_window"]
         self.assertEqual((mw_part["status"], mw_part["sessions"], mw_part["from_date"]), ("ok", 1, "20261204"))
-        self.assertEqual(mw_part["unaligned_bench_sessions"], 2)
+        self.assertEqual(mw_part["unaligned_bench_sessions"], 1)
         self.assertEqual(mw_part["top25_net_pct"], 1.5)
         self.assertEqual(mw_part["bench_ew_pct"], -2.0)
         self.assertEqual(mw_part["top25_excess_pct"], 3.5)
@@ -508,7 +508,7 @@ class T(unittest.TestCase):
     def test_overnight_overlay_q02_q05_matching_and_strict_guards(self):
         self.put(fixture(signal_date="20261125"), "20261125")
 
-        # 1) Valid official signal with q02 + q05 hits + non-holding universe codes + malformed entries
+        # 1) Valid official signal with q02 + q05 hits + non-holding A-share universe codes
         self._put_overnight_signal(
             "20261125",
             {
@@ -516,7 +516,7 @@ class T(unittest.TestCase):
                 "official": True,
                 "test": False,
                 "avoid": {
-                    "q02": [CODES[0], CODES[1], "000530.SZ", "/srv/hermes-stock/leak", 123, None],
+                    "q02": [CODES[0], CODES[1], "000530.SZ", "688001.SH"],
                     "q05": [CODES[0], CODES[2], "000678.SZ"],
                 },
             },
@@ -565,6 +565,13 @@ class T(unittest.TestCase):
             {"signal_date": "20261125", "official": False, "test": False, "avoid": {"q02": [CODES[0]], "q05": [CODES[0]]}},
             {"signal_date": "20261125", "official": 1, "test": False, "avoid": {"q02": [CODES[0]], "q05": [CODES[0]]}},
             {"signal_date": "20261124", "official": True, "test": False, "avoid": {"q02": [CODES[0]], "q05": [CODES[0]]}},
+            {"signal_date": "20261125", "official": True, "test": False},
+            {"signal_date": "20261125", "official": True, "test": False, "avoid": "not_a_dict"},
+            {"signal_date": "20261125", "official": True, "test": False, "avoid": {"q02": [CODES[0]]}},
+            {"signal_date": "20261125", "official": True, "test": False, "avoid": {"q02": "not_list", "q05": []}},
+            {"signal_date": "20261125", "official": True, "test": False, "avoid": {"q02": [CODES[0], 123], "q05": [CODES[0]]}},
+            {"signal_date": "20261125", "official": True, "test": False, "avoid": {"q02": [CODES[0]], "q05": [None]}},
+            {"signal_date": "20261125", "official": True, "test": False, "avoid": {"q02": ["/srv/hermes-stock/leak"], "q05": []}},
             ["not", "a", "dict"],
             "{corrupt_json",
         ]
