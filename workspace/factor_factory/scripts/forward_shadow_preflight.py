@@ -153,6 +153,13 @@ print(json.dumps(s1.freeze_pit_market_snapshot(s1.pl.init_tushare(), sys.argv[1]
 """
 
 
+def _v43_retired() -> bool:
+    try:
+        return bool(json.loads((WS / "config/v43_retirement.json").read_text(encoding="utf-8")).get("retired"))
+    except (OSError, ValueError):
+        return False
+
+
 def heal(d: str, c: dict, timeout: int) -> list[dict]:
     steps = []
     if research_running():
@@ -165,8 +172,11 @@ def heal(d: str, c: dict, timeout: int) -> list[dict]:
     if not v2.exists():
         steps.append(run([sys.executable, "-c", FREEZE, d, str(ORCH), str(ANALYZER)], timeout=600))
     if missing(check(d)):
-        steps.append(run([sys.executable, str(ORCH / "short_track_shadow_runner.py"), "--trade-date", d],
-                         timeout=timeout))
+        if _v43_retired() or c.get("stk_factor_waived"):
+            steps.append({"skipped": "short_track_shadow_runner retired in zero-paid mode"})
+        else:
+            steps.append(run([sys.executable, str(ORCH / "short_track_shadow_runner.py"), "--trade-date", d],
+                             timeout=timeout))
     return steps
 
 
