@@ -384,5 +384,30 @@ class PitMarketSnapshotTests(unittest.TestCase):
                 pms.write_pit_market_snapshot(changed, output_dir, immutable=True)
 
 
+    def test_zero_paid_waives_sw2021_cache_expiry_while_paid_fails_closed(self):
+        from datetime import datetime, timedelta
+        import json
+
+        class Down(FakeClient):
+            def index_member_all(self, *, l1_code: str):
+                raise RuntimeError("rds index_member_all HTTP 401")
+
+        with unittest.mock.patch.object(pms, "MEMBERSHIP_CACHE_MIN_ROWS", 1):
+            pms.collect_pit_market_snapshot(FakeClient(), "20260811")
+            meta = self.membership_cache.with_suffix(".json")
+            meta.write_text(json.dumps({"fetched_at": (datetime.now() - timedelta(days=60)).isoformat(timespec="seconds")}))
+
+            with self.assertRaises(pms.PitSnapshotIncomplete):
+                pms.collect_pit_market_snapshot(Down(), "20260811")
+
+            zp = Down()
+            zp._skip_paid_primary = True
+            snap = pms.collect_pit_market_snapshot(zp, "20260811")
+        prov = snap["metadata"]["provenance"]["sw2021_membership"]
+        self.assertEqual(prov["source"], "cache_stale")
+        self.assertTrue(prov["zero_paid_waived"])
+        self.assertGreater(prov["age_days"], 59)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -72,11 +72,34 @@ def tidy_alert(text: str, *, max_lines: int = 6, max_chars: int = 200) -> str:
     return "\n".join(kept) if kept else str(text or "").strip()[:max_chars]
 
 
+WATCHDOG_MAX_AGE_SECONDS = 48 * 3600
+
+
 def watchdog_reason(health_dir: Path | None) -> str:
-    """One-sentence root cause from the freshness watchdog, if it has stale findings (2026-11-14)."""
+    """One-sentence root cause from a fresh (<48h) freshness watchdog snapshot (2026-11-14)."""
     try:
+        import time
+        from datetime import datetime
+
         path = (health_dir or exchange_calendar.default_health_dir()) / "data_freshness_watchdog.json"
-        findings = json.loads(path.read_text(encoding="utf-8")).get("stale_findings") or []
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        ts_raw = str(payload.get("checked_at") or payload.get("generated_at") or "").strip()
+        age_sec: float | None = None
+        if ts_raw:
+            try:
+                parsed = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    now_dt = exchange_calendar.now_shanghai().replace(tzinfo=None)
+                else:
+                    now_dt = exchange_calendar.now_shanghai()
+                age_sec = (now_dt - parsed).total_seconds()
+            except ValueError:
+                age_sec = None
+        if age_sec is None:
+            age_sec = time.time() - path.stat().st_mtime
+        if age_sec > WATCHDOG_MAX_AGE_SECONDS:
+            return ""
+        findings = payload.get("stale_findings") or []
         return str(findings[0]).strip()[:120] if findings else ""
     except Exception:
         return ""

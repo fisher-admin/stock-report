@@ -57,5 +57,25 @@ class AlertPolicyTests(unittest.TestCase):
         self.assertIn("FAILED", ap.on_failure("midday_analysis", RESEARCH_FAIL_A, rc=1, health_dir=self.h))
 
 
+    def test_watchdog_reason_ignores_stale_watchdog_over_48h(self):
+        import os
+        import time
+
+        wpath = self.h / "data_freshness_watchdog.json"
+        wpath.write_text(json.dumps({
+            "checked_at": "2026-11-19T21:05:12",
+            "stale_findings": ["推荐库最新推荐日还停在 2026-11-17"],
+        }, ensure_ascii=False), encoding="utf-8")
+        old_ts = time.time() - 72 * 3600
+        os.utime(wpath, (old_ts, old_ts))
+        self.assertEqual(ap.watchdog_reason(self.h), "")
+
+        wpath.write_text(json.dumps({
+            "checked_at": ap.exchange_calendar.now_shanghai().replace(tzinfo=None).isoformat(timespec="seconds"),
+            "stale_findings": ["今日新告警原因"],
+        }, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(ap.watchdog_reason(self.h), "今日新告警原因")
+
+
 if __name__ == "__main__":
     unittest.main()

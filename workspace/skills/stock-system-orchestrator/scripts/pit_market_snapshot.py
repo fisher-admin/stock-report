@@ -260,13 +260,16 @@ def _sw2021_membership(client: Any, index_classify: pd.DataFrame, cache: Path | 
     """Live SW2021 membership, refreshing the cache; a recent cached copy if the fetch fails."""
     cache = SW2021_MEMBERSHIP_CACHE if cache is None else cache
     meta_path = cache.with_suffix(".json")
+    zero_paid = bool(getattr(client, "_skip_paid_primary", False))
     try:
+        if zero_paid:
+            raise RuntimeError("zero-paid mode: paid primary skipped")
         frame = _fetch_sw2021_membership(client, index_classify)
     except Exception as exc:  # provider outage / rate limit / incomplete payload
         try:
             fetched_at = datetime.fromisoformat(json.loads(meta_path.read_text())["fetched_at"])
             age_days = (datetime.now() - fetched_at).total_seconds() / 86400
-            if age_days > MEMBERSHIP_CACHE_STALE_MAX_AGE_DAYS:
+            if age_days > MEMBERSHIP_CACHE_STALE_MAX_AGE_DAYS and not zero_paid:
                 raise ValueError(f"cache {age_days:.1f} days old")
             cached = pd.read_parquet(cache)
             if not _membership_complete(cached, index_classify):
@@ -275,9 +278,15 @@ def _sw2021_membership(client: Any, index_classify: pd.DataFrame, cache: Path | 
             raise PitSnapshotIncomplete(
                 f"{type(exc).__name__}: {exc}; SW2021 membership cache unusable ({type(cache_exc).__name__}: {cache_exc})"
             ) from exc
-        return cached, {"source": "cache" if age_days <= MEMBERSHIP_CACHE_MAX_AGE_DAYS else "cache_stale",
-                        "age_days": round(age_days, 1), "fetched_at": fetched_at.isoformat(timespec="seconds"),
-                        "fetch_error": f"{type(exc).__name__}: {exc}"[:300]}
+        prov = {
+            "source": "cache" if age_days <= MEMBERSHIP_CACHE_MAX_AGE_DAYS else "cache_stale",
+            "age_days": round(age_days, 1),
+            "fetched_at": fetched_at.isoformat(timespec="seconds"),
+            "fetch_error": f"{type(exc).__name__}: {exc}"[:300],
+        }
+        if zero_paid and age_days > MEMBERSHIP_CACHE_STALE_MAX_AGE_DAYS:
+            prov["zero_paid_waived"] = True
+        return cached, prov
     if not _membership_complete(frame, index_classify):
         return frame, {"source": "live", "cached": False}
     try:
