@@ -1,233 +1,235 @@
 {
-  "generated_at": "2026-12-23 12:00:44",
-  "latest_trade_date": "20261222",
+  "generated_at": "2026-12-24 08:00:16",
+  "latest_trade_date": "20261223",
   "midday_source": "published",
   "morning": {
-    "generated_at": "2026-12-23 08:00:07",
-    "session_trade_date": "20261223",
-    "trade_date": "20261222",
-    "market_data_trade_date": "20261222",
-    "data_time_label": "晨判生成于 2026-12-23 08:00:07｜市场数据交易日 20261222",
-    "regime": "中性",
-    "risk_score": 50,
-    "a50_change_pct": -0.8233,
-    "golden_dragon_change_pct": 0.0901,
-    "cnh_change_pct": -0.0001,
+    "generated_at": "2026-12-24 08:00:15",
+    "session_trade_date": "20261224",
+    "trade_date": "20261223",
+    "market_data_trade_date": "20261223",
+    "data_time_label": "晨判生成于 2026-12-24 08:00:15｜市场数据交易日 20261223",
+    "regime": "谨慎",
+    "risk_score": 70,
+    "a50_change_pct": -1.1321,
+    "golden_dragon_change_pct": 1.0365,
+    "cnh_change_pct": 0.0045,
     "offset_score": null,
     "offset_reason": "v1 暂未接入结构化政策/新闻对冲打分，先按外盘与汇率风险做基础晨判。",
-    "key_drivers": [],
+    "key_drivers": [
+      "A50隔夜偏弱 -1.13%"
+    ],
     "focus_sectors": [
-      "汽车配件",
-      "机械基件",
       "机床制造",
-      "化学制药",
-      "专用机械"
+      "汽车配件",
+      "食品",
+      "银行",
+      "家用电器"
     ],
     "opening_playbook": [
-      "保持中性仓位",
-      "观察市场最热行业是否有持续性",
-      "等待开盘后主线明朗"
+      "等主线确认后再加仓",
+      "优先看市场最热行业是否延续",
+      "避免开盘即追高"
     ],
-    "ai_summary": "今晨市场整体偏中性，风险分数 50，当前没有看到足以单边定调的隔夜冲击，主要线索是外盘与汇率没有形成明显单边冲击。这意味着今天更像是盘中择强，不适合一开盘就重仓押方向，先看 汽车配件、机械基件、机床制造 能否形成清晰主线。",
-    "ai_action_advice": "操作建议：维持中性仓位，先观察再出手；如果热点行业持续强化，就跟随最强主线，否则以等待和低吸为主。｜执行要点：保持中性仓位；观察市场最热行业是否有持续性；等待开盘后主线明朗",
+    "ai_summary": "今晨市场偏谨慎，风险分数 70，主要信号是A50隔夜偏弱 -1.13%。盘面不算极弱，但开盘阶段更像是先做确认、再决定是否进攻。热点仍集中在 机床制造、汽车配件、食品，重点看龙头是否继续放量领涨，而不是只看情绪高开。",
+    "ai_action_advice": "操作建议：仓位保持中性偏谨慎，先盯开盘 30 分钟主线强度；强者恒强再跟，分歧走弱就等二次确认。｜执行要点：等主线确认后再加仓；优先看市场最热行业是否延续；避免开盘即追高",
     "top_sector_snapshots": [
       {
-        "trade_date": "20261222",
-        "industry_name": "汽车配件",
-        "stock_count": 261,
-        "up_count": 89,
-        "strong_count": 15,
-        "avg_pct_chg": -0.3344609195402299,
-        "total_amount": 61598461.69437,
-        "avg_amount": 236009.4317791954,
-        "up_ratio": 0.34099616858237547,
-        "strong_ratio": 0.05747126436781609,
-        "amount_share": 0.042682721817040255,
-        "return_rank_pct": 0.8108108108108109,
-        "up_rank_pct": 0.7747747747747747,
-        "amount_rank_pct": 0.954954954954955,
-        "strong_rank_pct": 0.8828828828828829,
-        "market_heat_base": 0.854054054054054,
-        "market_heat_ema_5": 0.7913172241461729,
-        "market_heat_delta_1d": 0.031368414953940715,
-        "market_heat_slope_3d": -0.01628679644304735,
-        "market_heat_rank": 1.0,
-        "trend_signal": "平稳",
-        "hot_stocks": [
-          {
-            "ts_code": "002547.SZ",
-            "pct_chg": 10.4,
-            "amount": 2227.18
-          },
-          {
-            "ts_code": "002406.SZ",
-            "pct_chg": 10.0619,
-            "amount": 564787.07
-          },
-          {
-            "ts_code": "002101.SZ",
-            "pct_chg": 10.0275,
-            "amount": 59412.46
-          }
-        ]
-      },
-      {
-        "trade_date": "20261222",
-        "industry_name": "机械基件",
-        "stock_count": 134,
-        "up_count": 41,
-        "strong_count": 7,
-        "avg_pct_chg": -0.7237783582089552,
-        "total_amount": 38050574.20687,
-        "avg_amount": 283959.5090064925,
-        "up_ratio": 0.30597014925373134,
-        "strong_ratio": 0.05223880597014925,
-        "amount_share": 0.02636595183023734,
-        "return_rank_pct": 0.6936936936936937,
-        "up_rank_pct": 0.7207207207207207,
-        "amount_rank_pct": 0.9369369369369369,
-        "strong_rank_pct": 0.8378378378378378,
-        "market_heat_base": 0.7887387387387388,
-        "market_heat_ema_5": 0.7544450729983326,
-        "market_heat_delta_1d": 0.017146832870203133,
-        "market_heat_slope_3d": -0.026304301408965152,
-        "market_heat_rank": 2.0,
-        "trend_signal": "平稳",
-        "hot_stocks": [
-          {
-            "ts_code": "301268.SZ",
-            "pct_chg": 20.0,
-            "amount": 110976.39
-          },
-          {
-            "ts_code": "301368.SZ",
-            "pct_chg": 11.3393,
-            "amount": 984678.85
-          },
-          {
-            "ts_code": "301311.SZ",
-            "pct_chg": 9.7744,
-            "amount": 675491.58
-          }
-        ]
-      },
-      {
-        "trade_date": "20261222",
+        "trade_date": "20261223",
         "industry_name": "机床制造",
         "stock_count": 24,
-        "up_count": 14,
-        "strong_count": 3,
-        "avg_pct_chg": 0.38001250000000003,
-        "total_amount": 9811465.217120001,
-        "avg_amount": 408811.05071333336,
-        "up_ratio": 0.5833333333333334,
-        "strong_ratio": 0.125,
-        "amount_share": 0.0067985470571934,
-        "return_rank_pct": 0.9099099099099099,
-        "up_rank_pct": 0.9369369369369369,
-        "amount_rank_pct": 0.7747747747747747,
-        "strong_rank_pct": 0.954954954954955,
-        "market_heat_base": 0.8905405405405405,
-        "market_heat_ema_5": 0.754222340310318,
-        "market_heat_delta_1d": 0.06815910011511139,
-        "market_heat_slope_3d": 0.041927584191268664,
-        "market_heat_rank": 3.0,
+        "up_count": 6,
+        "strong_count": 1,
+        "avg_pct_chg": -1.828025,
+        "total_amount": 8244863.8745,
+        "avg_amount": 343535.99477083335,
+        "up_ratio": 0.25,
+        "strong_ratio": 0.041666666666666664,
+        "amount_share": 0.006250759527335821,
+        "return_rank_pct": 0.5135135135135135,
+        "up_rank_pct": 0.7927927927927928,
+        "amount_rank_pct": 0.7477477477477478,
+        "strong_rank_pct": 0.8828828828828829,
+        "market_heat_base": 0.7018018018018017,
+        "market_heat_ema_5": 0.7366667366778162,
+        "market_heat_delta_1d": -0.017432467438007193,
+        "market_heat_slope_3d": 0.04983853316309524,
+        "market_heat_rank": 1.0,
         "trend_signal": "升温",
         "hot_stocks": [
           {
             "ts_code": "688697.SH",
-            "pct_chg": 6.9167,
-            "amount": 261212.03
+            "pct_chg": 6.781,
+            "amount": 472749.02
           },
           {
-            "ts_code": "002559.SZ",
-            "pct_chg": 6.4304,
-            "amount": 596771.52
+            "ts_code": "300809.SZ",
+            "pct_chg": 4.063,
+            "amount": 500280.9
           },
           {
-            "ts_code": "000837.SZ",
-            "pct_chg": 6.1581,
-            "amount": 1142929.41
+            "ts_code": "002685.SZ",
+            "pct_chg": 2.1244,
+            "amount": 2130558.08
           }
         ]
       },
       {
-        "trade_date": "20261222",
-        "industry_name": "化学制药",
-        "stock_count": 147,
-        "up_count": 23,
-        "strong_count": 4,
-        "avg_pct_chg": -0.7672863945578231,
-        "total_amount": 27278203.254,
-        "avg_amount": 185566.00853061225,
-        "up_ratio": 0.1564625850340136,
-        "strong_ratio": 0.027210884353741496,
-        "amount_share": 0.018901575285046122,
-        "return_rank_pct": 0.6666666666666666,
-        "up_rank_pct": 0.3963963963963964,
-        "amount_rank_pct": 0.8738738738738738,
-        "strong_rank_pct": 0.7657657657657657,
-        "market_heat_base": 0.6842342342342341,
-        "market_heat_ema_5": 0.6694447946193676,
-        "market_heat_delta_1d": 0.0073947198074333365,
-        "market_heat_slope_3d": 0.0273614595149226,
+        "trade_date": "20261223",
+        "industry_name": "汽车配件",
+        "stock_count": 261,
+        "up_count": 19,
+        "strong_count": 6,
+        "avg_pct_chg": -2.568274712643678,
+        "total_amount": 49959625.66187,
+        "avg_amount": 191416.190275364,
+        "up_ratio": 0.07279693486590039,
+        "strong_ratio": 0.022988505747126436,
+        "amount_share": 0.03787638108300524,
+        "return_rank_pct": 0.2072072072072072,
+        "up_rank_pct": 0.23423423423423423,
+        "amount_rank_pct": 0.9459459459459459,
+        "strong_rank_pct": 0.7837837837837838,
+        "market_heat_base": 0.5126126126126127,
+        "market_heat_ema_5": 0.6983369376015435,
+        "market_heat_delta_1d": -0.09286216249446522,
+        "market_heat_slope_3d": 0.003418693167547097,
+        "market_heat_rank": 2.0,
+        "trend_signal": "拐点",
+        "hot_stocks": [
+          {
+            "ts_code": "002547.SZ",
+            "pct_chg": 10.1449,
+            "amount": 169401.6
+          },
+          {
+            "ts_code": "603335.SH",
+            "pct_chg": 10.0372,
+            "amount": 223923.98
+          },
+          {
+            "ts_code": "001278.SZ",
+            "pct_chg": 10.0,
+            "amount": 70264.8
+          }
+        ]
+      },
+      {
+        "trade_date": "20261223",
+        "industry_name": "食品",
+        "stock_count": 93,
+        "up_count": 15,
+        "strong_count": 3,
+        "avg_pct_chg": -1.315178494623656,
+        "total_amount": 13161313.49275,
+        "avg_amount": 141519.499922043,
+        "up_ratio": 0.16129032258064516,
+        "strong_ratio": 0.03225806451612903,
+        "amount_share": 0.009978115704432975,
+        "return_rank_pct": 0.7477477477477478,
+        "up_rank_pct": 0.5720720720720721,
+        "amount_rank_pct": 0.8198198198198198,
+        "strong_rank_pct": 0.8468468468468469,
+        "market_heat_base": 0.7504504504504506,
+        "market_heat_ema_5": 0.6873306827120366,
+        "market_heat_delta_1d": 0.03155988386920705,
+        "market_heat_slope_3d": 0.04047281912924746,
+        "market_heat_rank": 3.0,
+        "trend_signal": "升温",
+        "hot_stocks": [
+          {
+            "ts_code": "603696.SH",
+            "pct_chg": 10.0291,
+            "amount": 623186.43
+          },
+          {
+            "ts_code": "300829.SZ",
+            "pct_chg": 6.7919,
+            "amount": 995976.45
+          },
+          {
+            "ts_code": "603719.SH",
+            "pct_chg": 5.923,
+            "amount": 605829.18
+          }
+        ]
+      },
+      {
+        "trade_date": "20261223",
+        "industry_name": "银行",
+        "stock_count": 42,
+        "up_count": 40,
+        "strong_count": 0,
+        "avg_pct_chg": 1.1829595238095238,
+        "total_amount": 33770766.992,
+        "avg_amount": 804065.8807619048,
+        "up_ratio": 0.9523809523809523,
+        "strong_ratio": 0.0,
+        "amount_share": 0.02560296285467582,
+        "return_rank_pct": 0.972972972972973,
+        "up_rank_pct": 0.990990990990991,
+        "amount_rank_pct": 0.9369369369369369,
+        "strong_rank_pct": 0.3153153153153153,
+        "market_heat_base": 0.836036036036036,
+        "market_heat_ema_5": 0.6760954907729363,
+        "market_heat_delta_1d": 0.07997027263154988,
+        "market_heat_slope_3d": 0.03101149022517924,
         "market_heat_rank": 4.0,
+        "trend_signal": "升温",
+        "hot_stocks": [
+          {
+            "ts_code": "601577.SH",
+            "pct_chg": 2.775,
+            "amount": 253863.68
+          },
+          {
+            "ts_code": "002948.SZ",
+            "pct_chg": 2.5836,
+            "amount": 270946.4
+          },
+          {
+            "ts_code": "002966.SZ",
+            "pct_chg": 2.4211,
+            "amount": 393582.72
+          }
+        ]
+      },
+      {
+        "trade_date": "20261223",
+        "industry_name": "家用电器",
+        "stock_count": 90,
+        "up_count": 21,
+        "strong_count": 4,
+        "avg_pct_chg": -1.5448155555555556,
+        "total_amount": 25757560.55275,
+        "avg_amount": 286195.11725277774,
+        "up_ratio": 0.23333333333333334,
+        "strong_ratio": 0.044444444444444446,
+        "amount_share": 0.019527832051174438,
+        "return_rank_pct": 0.6576576576576577,
+        "up_rank_pct": 0.7387387387387387,
+        "amount_rank_pct": 0.8738738738738738,
+        "strong_rank_pct": 0.9099099099099099,
+        "market_heat_base": 0.7783783783783784,
+        "market_heat_ema_5": 0.6681657121633012,
+        "market_heat_delta_1d": 0.05510633310753865,
+        "market_heat_slope_3d": 0.003317760153002299,
+        "market_heat_rank": 5.0,
         "trend_signal": "平稳",
         "hot_stocks": [
           {
-            "ts_code": "301277.SZ",
-            "pct_chg": 13.5802,
-            "amount": 176342.56
+            "ts_code": "002005.SZ",
+            "pct_chg": 10.101,
+            "amount": 34559.33
           },
           {
-            "ts_code": "000908.SZ",
-            "pct_chg": 10.0223,
-            "amount": 65576.77
+            "ts_code": "002242.SZ",
+            "pct_chg": 10.0119,
+            "amount": 5032032.26
           },
           {
-            "ts_code": "300497.SZ",
-            "pct_chg": 8.1833,
-            "amount": 439872.83
-          }
-        ]
-      },
-      {
-        "trade_date": "20261222",
-        "industry_name": "专用机械",
-        "stock_count": 281,
-        "up_count": 56,
-        "strong_count": 6,
-        "avg_pct_chg": -1.6166049822064057,
-        "total_amount": 58482268.43401,
-        "avg_amount": 208121.9517224555,
-        "up_ratio": 0.199288256227758,
-        "strong_ratio": 0.021352313167259787,
-        "amount_share": 0.04052345344569652,
-        "return_rank_pct": 0.2702702702702703,
-        "up_rank_pct": 0.5045045045045045,
-        "amount_rank_pct": 0.9459459459459459,
-        "strong_rank_pct": 0.7297297297297297,
-        "market_heat_base": 0.5779279279279279,
-        "market_heat_ema_5": 0.6665141597023987,
-        "market_heat_delta_1d": -0.04429311588723528,
-        "market_heat_slope_3d": -0.03630944550013456,
-        "market_heat_rank": 5.0,
-        "trend_signal": "降温",
-        "hot_stocks": [
-          {
-            "ts_code": "688215.SH",
-            "pct_chg": 14.5115,
-            "amount": 278953.44
-          },
-          {
-            "ts_code": "300472.SZ",
-            "pct_chg": 13.6752,
-            "amount": 68327.6
-          },
-          {
-            "ts_code": "002366.SZ",
-            "pct_chg": 10.0604,
-            "amount": 573054.59
+            "ts_code": "603578.SH",
+            "pct_chg": 10.0,
+            "amount": 296952.26
           }
         ]
       }
@@ -237,40 +239,40 @@
         "symbol": "ASHR",
         "source_kind": "proxy",
         "display_name": "富时A50参考代理",
-        "change_pct": -0.8233,
-        "close": 28.91,
+        "change_pct": -1.1321,
+        "close": 28.82,
         "source_error": null
       },
       "golden_dragon": {
         "symbol": "KWEB",
         "source_kind": "proxy",
         "display_name": "金龙参考代理",
-        "change_pct": 0.0901,
-        "close": 22.21,
+        "change_pct": 1.0365,
+        "close": 22.42,
         "source_error": null
       },
       "spx": {
         "symbol": "^GSPC",
         "source_kind": "exact",
         "display_name": "标普500",
-        "change_pct": -0.423,
-        "close": 7318.0698,
+        "change_pct": 0.3984,
+        "close": 7378.4399,
         "source_error": null
       },
       "nasdaq": {
         "symbol": "^IXIC",
         "source_kind": "exact",
         "display_name": "纳斯达克",
-        "change_pct": -1.0844,
-        "close": 24745.9805,
+        "change_pct": 0.0467,
+        "close": 25028.9629,
         "source_error": null
       },
       "cnh": {
         "symbol": "USD/CNH",
-        "change_pct": -0.0001,
-        "close": 6.708428,
+        "change_pct": 0.0045,
+        "close": 6.708731,
         "source_error": null,
-        "prev_close": 6.708433
+        "prev_close": 6.708428
       }
     }
   },
@@ -316,10 +318,10 @@
         "label": "上证指数",
         "source_kind": "exact_close",
         "provider": "akshare_sina_daily",
-        "close": 3603.057,
-        "prev_close": 3624.261,
-        "change_pct": -0.5851,
-        "as_of": "20261222",
+        "close": 3578.627,
+        "prev_close": 3603.057,
+        "change_pct": -0.678,
+        "as_of": "20261223",
         "bar_count": 1,
         "source_error": null
       },
@@ -329,10 +331,10 @@
         "label": "深证成指",
         "source_kind": "exact_close",
         "provider": "akshare_sina_daily",
-        "close": 10621.371,
-        "prev_close": 10833.033,
-        "change_pct": -1.9539,
-        "as_of": "20261222",
+        "close": 10437.285,
+        "prev_close": 10621.371,
+        "change_pct": -1.7332,
+        "as_of": "20261223",
         "bar_count": 1,
         "source_error": null
       },
@@ -342,10 +344,10 @@
         "label": "创业板指",
         "source_kind": "exact_close",
         "provider": "akshare_sina_daily",
-        "close": 2284.842,
-        "prev_close": 2365.32,
-        "change_pct": -3.4024,
-        "as_of": "20261222",
+        "close": 2227.326,
+        "prev_close": 2284.842,
+        "change_pct": -2.5173,
+        "as_of": "20261223",
         "bar_count": 1,
         "source_error": null
       },
@@ -766,237 +768,237 @@
     ]
   },
   "market_summary": {
-    "latest_trade_date": "20261222",
+    "latest_trade_date": "20261223",
     "sector_count": 111,
-    "positive_sector_count": 18,
-    "positive_sector_ratio": 0.1622,
-    "strong_signal_sector_count": 42,
-    "average_sector_change_pct": -1.0652,
-    "market_regime": "中性",
-    "risk_score": 50
+    "positive_sector_count": 9,
+    "positive_sector_ratio": 0.0811,
+    "strong_signal_sector_count": 44,
+    "average_sector_change_pct": -1.7238,
+    "market_regime": "谨慎",
+    "risk_score": 70
   },
   "top_market_sectors": [
     {
-      "industry": "汽车配件",
-      "trade_date": "20261222",
-      "market_rank": 1.0,
-      "market_heat": 0.7913172241461729,
-      "trend_signal": "平稳",
-      "avg_pct_chg": -0.3344609195402299,
-      "stock_count": 261,
-      "up_ratio": 0.34099616858237547,
-      "strong_ratio": 0.05747126436781609,
-      "hot_stocks": [
-        {
-          "ts_code": "002547.SZ",
-          "pct_chg": 10.4,
-          "amount": 2227.18
-        },
-        {
-          "ts_code": "002406.SZ",
-          "pct_chg": 10.0619,
-          "amount": 564787.07
-        },
-        {
-          "ts_code": "002101.SZ",
-          "pct_chg": 10.0275,
-          "amount": 59412.46
-        }
-      ]
-    },
-    {
-      "industry": "机械基件",
-      "trade_date": "20261222",
-      "market_rank": 2.0,
-      "market_heat": 0.7544450729983326,
-      "trend_signal": "平稳",
-      "avg_pct_chg": -0.7237783582089552,
-      "stock_count": 134,
-      "up_ratio": 0.30597014925373134,
-      "strong_ratio": 0.05223880597014925,
-      "hot_stocks": [
-        {
-          "ts_code": "301268.SZ",
-          "pct_chg": 20.0,
-          "amount": 110976.39
-        },
-        {
-          "ts_code": "301368.SZ",
-          "pct_chg": 11.3393,
-          "amount": 984678.85
-        },
-        {
-          "ts_code": "301311.SZ",
-          "pct_chg": 9.7744,
-          "amount": 675491.58
-        }
-      ]
-    },
-    {
       "industry": "机床制造",
-      "trade_date": "20261222",
-      "market_rank": 3.0,
-      "market_heat": 0.754222340310318,
+      "trade_date": "20261223",
+      "market_rank": 1.0,
+      "market_heat": 0.7366667366778162,
       "trend_signal": "升温",
-      "avg_pct_chg": 0.38001250000000003,
+      "avg_pct_chg": -1.828025,
       "stock_count": 24,
-      "up_ratio": 0.5833333333333334,
-      "strong_ratio": 0.125,
+      "up_ratio": 0.25,
+      "strong_ratio": 0.041666666666666664,
       "hot_stocks": [
         {
           "ts_code": "688697.SH",
-          "pct_chg": 6.9167,
-          "amount": 261212.03
+          "pct_chg": 6.781,
+          "amount": 472749.02
         },
         {
-          "ts_code": "002559.SZ",
-          "pct_chg": 6.4304,
-          "amount": 596771.52
+          "ts_code": "300809.SZ",
+          "pct_chg": 4.063,
+          "amount": 500280.9
         },
         {
-          "ts_code": "000837.SZ",
-          "pct_chg": 6.1581,
-          "amount": 1142929.41
+          "ts_code": "002685.SZ",
+          "pct_chg": 2.1244,
+          "amount": 2130558.08
         }
       ]
     },
     {
-      "industry": "化学制药",
-      "trade_date": "20261222",
-      "market_rank": 4.0,
-      "market_heat": 0.6694447946193676,
-      "trend_signal": "平稳",
-      "avg_pct_chg": -0.7672863945578231,
-      "stock_count": 147,
-      "up_ratio": 0.1564625850340136,
-      "strong_ratio": 0.027210884353741496,
+      "industry": "汽车配件",
+      "trade_date": "20261223",
+      "market_rank": 2.0,
+      "market_heat": 0.6983369376015435,
+      "trend_signal": "拐点",
+      "avg_pct_chg": -2.568274712643678,
+      "stock_count": 261,
+      "up_ratio": 0.07279693486590039,
+      "strong_ratio": 0.022988505747126436,
       "hot_stocks": [
         {
-          "ts_code": "301277.SZ",
-          "pct_chg": 13.5802,
-          "amount": 176342.56
+          "ts_code": "002547.SZ",
+          "pct_chg": 10.1449,
+          "amount": 169401.6
         },
         {
-          "ts_code": "000908.SZ",
-          "pct_chg": 10.0223,
-          "amount": 65576.77
+          "ts_code": "603335.SH",
+          "pct_chg": 10.0372,
+          "amount": 223923.98
         },
         {
-          "ts_code": "300497.SZ",
-          "pct_chg": 8.1833,
-          "amount": 439872.83
-        }
-      ]
-    },
-    {
-      "industry": "专用机械",
-      "trade_date": "20261222",
-      "market_rank": 5.0,
-      "market_heat": 0.6665141597023987,
-      "trend_signal": "降温",
-      "avg_pct_chg": -1.6166049822064057,
-      "stock_count": 281,
-      "up_ratio": 0.199288256227758,
-      "strong_ratio": 0.021352313167259787,
-      "hot_stocks": [
-        {
-          "ts_code": "688215.SH",
-          "pct_chg": 14.5115,
-          "amount": 278953.44
-        },
-        {
-          "ts_code": "300472.SZ",
-          "pct_chg": 13.6752,
-          "amount": 68327.6
-        },
-        {
-          "ts_code": "002366.SZ",
-          "pct_chg": 10.0604,
-          "amount": 573054.59
-        }
-      ]
-    },
-    {
-      "industry": "医疗保健",
-      "trade_date": "20261222",
-      "market_rank": 6.0,
-      "market_heat": 0.6620233181140123,
-      "trend_signal": "平稳",
-      "avg_pct_chg": -1.3763618784530387,
-      "stock_count": 181,
-      "up_ratio": 0.1712707182320442,
-      "strong_ratio": 0.011049723756906077,
-      "hot_stocks": [
-        {
-          "ts_code": "600530.SH",
+          "ts_code": "001278.SZ",
           "pct_chg": 10.0,
-          "amount": 62518.27
-        },
-        {
-          "ts_code": "301096.SZ",
-          "pct_chg": 6.9776,
-          "amount": 267665.02
-        },
-        {
-          "ts_code": "688139.SH",
-          "pct_chg": 3.3441,
-          "amount": 196716.16
+          "amount": 70264.8
         }
       ]
     },
     {
       "industry": "食品",
-      "trade_date": "20261222",
-      "market_rank": 7.0,
-      "market_heat": 0.6557411323669282,
+      "trade_date": "20261223",
+      "market_rank": 3.0,
+      "market_heat": 0.6873306827120366,
       "trend_signal": "升温",
-      "avg_pct_chg": 0.7619268817204301,
+      "avg_pct_chg": -1.315178494623656,
       "stock_count": 93,
-      "up_ratio": 0.5483870967741935,
-      "strong_ratio": 0.06451612903225806,
+      "up_ratio": 0.16129032258064516,
+      "strong_ratio": 0.03225806451612903,
       "hot_stocks": [
         {
-          "ts_code": "603777.SH",
-          "pct_chg": 10.0076,
-          "amount": 372243.78
-        },
-        {
-          "ts_code": "603755.SH",
-          "pct_chg": 9.9923,
-          "amount": 145779.74
-        },
-        {
           "ts_code": "603696.SH",
-          "pct_chg": 9.992,
-          "amount": 479611.1
+          "pct_chg": 10.0291,
+          "amount": 623186.43
+        },
+        {
+          "ts_code": "300829.SZ",
+          "pct_chg": 6.7919,
+          "amount": 995976.45
+        },
+        {
+          "ts_code": "603719.SH",
+          "pct_chg": 5.923,
+          "amount": 605829.18
         }
       ]
     },
     {
-      "industry": "农药化肥",
-      "trade_date": "20261222",
-      "market_rank": 8.0,
-      "market_heat": 0.650875046046848,
+      "industry": "银行",
+      "trade_date": "20261223",
+      "market_rank": 4.0,
+      "market_heat": 0.6760954907729363,
       "trend_signal": "升温",
-      "avg_pct_chg": 0.28398596491228073,
-      "stock_count": 57,
-      "up_ratio": 0.42105263157894735,
-      "strong_ratio": 0.05263157894736842,
+      "avg_pct_chg": 1.1829595238095238,
+      "stock_count": 42,
+      "up_ratio": 0.9523809523809523,
+      "strong_ratio": 0.0,
       "hot_stocks": [
         {
-          "ts_code": "603395.SH",
-          "pct_chg": 10.0053,
-          "amount": 213624.45
+          "ts_code": "601577.SH",
+          "pct_chg": 2.775,
+          "amount": 253863.68
         },
         {
-          "ts_code": "000525.SZ",
-          "pct_chg": 9.9819,
-          "amount": 1387059.58
+          "ts_code": "002948.SZ",
+          "pct_chg": 2.5836,
+          "amount": 270946.4
         },
         {
-          "ts_code": "300796.SZ",
-          "pct_chg": 9.6475,
-          "amount": 159465.57
+          "ts_code": "002966.SZ",
+          "pct_chg": 2.4211,
+          "amount": 393582.72
+        }
+      ]
+    },
+    {
+      "industry": "家用电器",
+      "trade_date": "20261223",
+      "market_rank": 5.0,
+      "market_heat": 0.6681657121633012,
+      "trend_signal": "平稳",
+      "avg_pct_chg": -1.5448155555555556,
+      "stock_count": 90,
+      "up_ratio": 0.23333333333333334,
+      "strong_ratio": 0.044444444444444446,
+      "hot_stocks": [
+        {
+          "ts_code": "002005.SZ",
+          "pct_chg": 10.101,
+          "amount": 34559.33
+        },
+        {
+          "ts_code": "002242.SZ",
+          "pct_chg": 10.0119,
+          "amount": 5032032.26
+        },
+        {
+          "ts_code": "603578.SH",
+          "pct_chg": 10.0,
+          "amount": 296952.26
+        }
+      ]
+    },
+    {
+      "industry": "陶瓷",
+      "trade_date": "20261223",
+      "market_rank": 6.0,
+      "market_heat": 0.6651205816797892,
+      "trend_signal": "升温",
+      "avg_pct_chg": 2.3213,
+      "stock_count": 5,
+      "up_ratio": 0.4,
+      "strong_ratio": 0.4,
+      "hot_stocks": [
+        {
+          "ts_code": "003012.SZ",
+          "pct_chg": 10.0467,
+          "amount": 176275.81
+        },
+        {
+          "ts_code": "002918.SZ",
+          "pct_chg": 9.9781,
+          "amount": 281000.13
+        },
+        {
+          "ts_code": "002162.SZ",
+          "pct_chg": -2.1448,
+          "amount": 101613.76
+        }
+      ]
+    },
+    {
+      "industry": "化学制药",
+      "trade_date": "20261223",
+      "market_rank": 7.0,
+      "market_heat": 0.6596007743375665,
+      "trend_signal": "平稳",
+      "avg_pct_chg": -1.7290979591836735,
+      "stock_count": 147,
+      "up_ratio": 0.09523809523809523,
+      "strong_ratio": 0.02040816326530612,
+      "hot_stocks": [
+        {
+          "ts_code": "300573.SZ",
+          "pct_chg": 13.2293,
+          "amount": 1042004.48
+        },
+        {
+          "ts_code": "688799.SH",
+          "pct_chg": 5.2804,
+          "amount": 268757.63
+        },
+        {
+          "ts_code": "300705.SZ",
+          "pct_chg": 5.0093,
+          "amount": 279627.65
+        }
+      ]
+    },
+    {
+      "industry": "机械基件",
+      "trade_date": "20261223",
+      "market_rank": 8.0,
+      "market_heat": 0.6476184499991279,
+      "trend_signal": "拐点",
+      "avg_pct_chg": -3.4361768656716416,
+      "stock_count": 134,
+      "up_ratio": 0.06716417910447761,
+      "strong_ratio": 0.014925373134328358,
+      "hot_stocks": [
+        {
+          "ts_code": "301268.SZ",
+          "pct_chg": 8.6957,
+          "amount": 452805.44
+        },
+        {
+          "ts_code": "603699.SH",
+          "pct_chg": 5.1136,
+          "amount": 347254.11
+        },
+        {
+          "ts_code": "920693.BJ",
+          "pct_chg": 1.8293,
+          "amount": 47439.49
         }
       ]
     }
@@ -1005,37 +1007,37 @@
     {
       "industry": "焦炭加工",
       "market_rank": 111.0,
-      "market_heat": 0.18107590236610022,
+      "market_heat": 0.1606014308415184,
       "trend_signal": "降温",
-      "avg_pct_chg": -2.4371714285714288
+      "avg_pct_chg": -3.3005285714285715
     },
     {
       "industry": "石油贸易",
       "market_rank": 110.0,
-      "market_heat": 0.27890279016735253,
-      "trend_signal": "拐点",
-      "avg_pct_chg": -1.752325
-    },
-    {
-      "industry": "公路",
-      "market_rank": 109.0,
-      "market_heat": 0.29744750005470943,
-      "trend_signal": "降温",
-      "avg_pct_chg": -1.0184666666666666
+      "market_heat": 0.22511011382680807,
+      "trend_signal": "平稳",
+      "avg_pct_chg": -3.040625
     },
     {
       "industry": "商贸代理",
-      "market_rank": 108.0,
-      "market_heat": 0.3191312977944922,
+      "market_rank": 109.0,
+      "market_heat": 0.312262476908779,
       "trend_signal": "平稳",
-      "avg_pct_chg": -1.4877375000000002
+      "avg_pct_chg": -2.2332375
     },
     {
-      "industry": "水泥",
-      "market_rank": 107.0,
-      "market_heat": 0.33412465480498,
+      "industry": "全国地产",
+      "market_rank": 108.0,
+      "market_heat": 0.31672003881941196,
       "trend_signal": "平稳",
-      "avg_pct_chg": -1.123795652173913
+      "avg_pct_chg": -4.334788
+    },
+    {
+      "industry": "综合类",
+      "market_rank": 107.0,
+      "market_heat": 0.32488378127456136,
+      "trend_signal": "降温",
+      "avg_pct_chg": -3.0174052631578947
     }
   ],
   "top_strategy_sectors": [
@@ -1154,180 +1156,60 @@
   ],
   "industry_actions": [
     {
-      "industry": "汽车配件",
+      "industry": "机床制造",
       "kind": "market_only",
       "action": "增配",
       "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
       "market_rank": 1.0,
       "strategy_rank": null,
-      "market_heat": 0.7913172241461729,
-      "strategy_heat": null,
-      "trend_signal": "平稳",
-      "market_hot_stocks": [
-        {
-          "ts_code": "002547.SZ",
-          "pct_chg": 10.4,
-          "amount": 2227.18
-        },
-        {
-          "ts_code": "002406.SZ",
-          "pct_chg": 10.0619,
-          "amount": 564787.07
-        },
-        {
-          "ts_code": "002101.SZ",
-          "pct_chg": 10.0275,
-          "amount": 59412.46
-        }
-      ],
-      "strategy_candidates": [],
-      "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
-    },
-    {
-      "industry": "机械基件",
-      "kind": "market_only",
-      "action": "增配",
-      "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
-      "market_rank": 2.0,
-      "strategy_rank": null,
-      "market_heat": 0.7544450729983326,
-      "strategy_heat": null,
-      "trend_signal": "平稳",
-      "market_hot_stocks": [
-        {
-          "ts_code": "301268.SZ",
-          "pct_chg": 20.0,
-          "amount": 110976.39
-        },
-        {
-          "ts_code": "301368.SZ",
-          "pct_chg": 11.3393,
-          "amount": 984678.85
-        },
-        {
-          "ts_code": "301311.SZ",
-          "pct_chg": 9.7744,
-          "amount": 675491.58
-        }
-      ],
-      "strategy_candidates": [],
-      "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
-    },
-    {
-      "industry": "机床制造",
-      "kind": "market_only",
-      "action": "增配",
-      "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
-      "market_rank": 3.0,
-      "strategy_rank": null,
-      "market_heat": 0.754222340310318,
+      "market_heat": 0.7366667366778162,
       "strategy_heat": null,
       "trend_signal": "升温",
       "market_hot_stocks": [
         {
           "ts_code": "688697.SH",
-          "pct_chg": 6.9167,
-          "amount": 261212.03
+          "pct_chg": 6.781,
+          "amount": 472749.02
         },
         {
-          "ts_code": "002559.SZ",
-          "pct_chg": 6.4304,
-          "amount": 596771.52
+          "ts_code": "300809.SZ",
+          "pct_chg": 4.063,
+          "amount": 500280.9
         },
         {
-          "ts_code": "000837.SZ",
-          "pct_chg": 6.1581,
-          "amount": 1142929.41
+          "ts_code": "002685.SZ",
+          "pct_chg": 2.1244,
+          "amount": 2130558.08
         }
       ],
       "strategy_candidates": [],
       "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
     },
     {
-      "industry": "化学制药",
+      "industry": "汽车配件",
       "kind": "market_only",
       "action": "增配",
       "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
-      "market_rank": 4.0,
+      "market_rank": 2.0,
       "strategy_rank": null,
-      "market_heat": 0.6694447946193676,
+      "market_heat": 0.6983369376015435,
       "strategy_heat": null,
-      "trend_signal": "平稳",
+      "trend_signal": "拐点",
       "market_hot_stocks": [
         {
-          "ts_code": "301277.SZ",
-          "pct_chg": 13.5802,
-          "amount": 176342.56
+          "ts_code": "002547.SZ",
+          "pct_chg": 10.1449,
+          "amount": 169401.6
         },
         {
-          "ts_code": "000908.SZ",
-          "pct_chg": 10.0223,
-          "amount": 65576.77
+          "ts_code": "603335.SH",
+          "pct_chg": 10.0372,
+          "amount": 223923.98
         },
         {
-          "ts_code": "300497.SZ",
-          "pct_chg": 8.1833,
-          "amount": 439872.83
-        }
-      ],
-      "strategy_candidates": [],
-      "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
-    },
-    {
-      "industry": "专用机械",
-      "kind": "market_only",
-      "action": "增配",
-      "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
-      "market_rank": 5.0,
-      "strategy_rank": null,
-      "market_heat": 0.6665141597023987,
-      "strategy_heat": null,
-      "trend_signal": "降温",
-      "market_hot_stocks": [
-        {
-          "ts_code": "688215.SH",
-          "pct_chg": 14.5115,
-          "amount": 278953.44
-        },
-        {
-          "ts_code": "300472.SZ",
-          "pct_chg": 13.6752,
-          "amount": 68327.6
-        },
-        {
-          "ts_code": "002366.SZ",
-          "pct_chg": 10.0604,
-          "amount": 573054.59
-        }
-      ],
-      "strategy_candidates": [],
-      "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
-    },
-    {
-      "industry": "医疗保健",
-      "kind": "market_only",
-      "action": "增配",
-      "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
-      "market_rank": 6.0,
-      "strategy_rank": null,
-      "market_heat": 0.6620233181140123,
-      "strategy_heat": null,
-      "trend_signal": "平稳",
-      "market_hot_stocks": [
-        {
-          "ts_code": "600530.SH",
+          "ts_code": "001278.SZ",
           "pct_chg": 10.0,
-          "amount": 62518.27
-        },
-        {
-          "ts_code": "301096.SZ",
-          "pct_chg": 6.9776,
-          "amount": 267665.02
-        },
-        {
-          "ts_code": "688139.SH",
-          "pct_chg": 3.3441,
-          "amount": 196716.16
+          "amount": 70264.8
         }
       ],
       "strategy_candidates": [],
@@ -1338,26 +1220,146 @@
       "kind": "market_only",
       "action": "增配",
       "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
-      "market_rank": 7.0,
+      "market_rank": 3.0,
       "strategy_rank": null,
-      "market_heat": 0.6557411323669282,
+      "market_heat": 0.6873306827120366,
       "strategy_heat": null,
       "trend_signal": "升温",
       "market_hot_stocks": [
         {
-          "ts_code": "603777.SH",
-          "pct_chg": 10.0076,
-          "amount": 372243.78
-        },
-        {
-          "ts_code": "603755.SH",
-          "pct_chg": 9.9923,
-          "amount": 145779.74
-        },
-        {
           "ts_code": "603696.SH",
-          "pct_chg": 9.992,
-          "amount": 479611.1
+          "pct_chg": 10.0291,
+          "amount": 623186.43
+        },
+        {
+          "ts_code": "300829.SZ",
+          "pct_chg": 6.7919,
+          "amount": 995976.45
+        },
+        {
+          "ts_code": "603719.SH",
+          "pct_chg": 5.923,
+          "amount": 605829.18
+        }
+      ],
+      "strategy_candidates": [],
+      "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
+    },
+    {
+      "industry": "家用电器",
+      "kind": "market_only",
+      "action": "增配",
+      "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
+      "market_rank": 5.0,
+      "strategy_rank": null,
+      "market_heat": 0.6681657121633012,
+      "strategy_heat": null,
+      "trend_signal": "平稳",
+      "market_hot_stocks": [
+        {
+          "ts_code": "002005.SZ",
+          "pct_chg": 10.101,
+          "amount": 34559.33
+        },
+        {
+          "ts_code": "002242.SZ",
+          "pct_chg": 10.0119,
+          "amount": 5032032.26
+        },
+        {
+          "ts_code": "603578.SH",
+          "pct_chg": 10.0,
+          "amount": 296952.26
+        }
+      ],
+      "strategy_candidates": [],
+      "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
+    },
+    {
+      "industry": "陶瓷",
+      "kind": "market_only",
+      "action": "增配",
+      "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
+      "market_rank": 6.0,
+      "strategy_rank": null,
+      "market_heat": 0.6651205816797892,
+      "strategy_heat": null,
+      "trend_signal": "升温",
+      "market_hot_stocks": [
+        {
+          "ts_code": "003012.SZ",
+          "pct_chg": 10.0467,
+          "amount": 176275.81
+        },
+        {
+          "ts_code": "002918.SZ",
+          "pct_chg": 9.9781,
+          "amount": 281000.13
+        },
+        {
+          "ts_code": "002162.SZ",
+          "pct_chg": -2.1448,
+          "amount": 101613.76
+        }
+      ],
+      "strategy_candidates": [],
+      "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
+    },
+    {
+      "industry": "化学制药",
+      "kind": "market_only",
+      "action": "增配",
+      "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
+      "market_rank": 7.0,
+      "strategy_rank": null,
+      "market_heat": 0.6596007743375665,
+      "strategy_heat": null,
+      "trend_signal": "平稳",
+      "market_hot_stocks": [
+        {
+          "ts_code": "300573.SZ",
+          "pct_chg": 13.2293,
+          "amount": 1042004.48
+        },
+        {
+          "ts_code": "688799.SH",
+          "pct_chg": 5.2804,
+          "amount": 268757.63
+        },
+        {
+          "ts_code": "300705.SZ",
+          "pct_chg": 5.0093,
+          "amount": 279627.65
+        }
+      ],
+      "strategy_candidates": [],
+      "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
+    },
+    {
+      "industry": "机械基件",
+      "kind": "market_only",
+      "action": "增配",
+      "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
+      "market_rank": 8.0,
+      "strategy_rank": null,
+      "market_heat": 0.6476184499991279,
+      "strategy_heat": null,
+      "trend_signal": "拐点",
+      "market_hot_stocks": [
+        {
+          "ts_code": "301268.SZ",
+          "pct_chg": 8.6957,
+          "amount": 452805.44
+        },
+        {
+          "ts_code": "603699.SH",
+          "pct_chg": 5.1136,
+          "amount": 347254.11
+        },
+        {
+          "ts_code": "920693.BJ",
+          "pct_chg": 1.8293,
+          "amount": 47439.49
         }
       ],
       "strategy_candidates": [],
@@ -1368,86 +1370,56 @@
       "kind": "market_only",
       "action": "增配",
       "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
-      "market_rank": 8.0,
+      "market_rank": 9.0,
       "strategy_rank": null,
-      "market_heat": 0.650875046046848,
+      "market_heat": 0.6473229574586841,
       "strategy_heat": null,
-      "trend_signal": "升温",
+      "trend_signal": "平稳",
       "market_hot_stocks": [
         {
           "ts_code": "603395.SH",
-          "pct_chg": 10.0053,
-          "amount": 213624.45
+          "pct_chg": 6.9779,
+          "amount": 505349.47
         },
         {
-          "ts_code": "000525.SZ",
-          "pct_chg": 9.9819,
-          "amount": 1387059.58
+          "ts_code": "605033.SH",
+          "pct_chg": 1.9802,
+          "amount": 56396.38
         },
         {
-          "ts_code": "300796.SZ",
-          "pct_chg": 9.6475,
-          "amount": 159465.57
+          "ts_code": "301035.SZ",
+          "pct_chg": 1.2415,
+          "amount": 88140.12
         }
       ],
       "strategy_candidates": [],
       "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
     },
     {
-      "industry": "软件服务",
-      "kind": "market_only",
-      "action": "增配",
-      "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
-      "market_rank": 9.0,
-      "strategy_rank": null,
-      "market_heat": 0.6487066328743543,
-      "strategy_heat": null,
-      "trend_signal": "拐点",
-      "market_hot_stocks": [
-        {
-          "ts_code": "002642.SZ",
-          "pct_chg": 10.0426,
-          "amount": 3652118.02
-        },
-        {
-          "ts_code": "688435.SH",
-          "pct_chg": 9.7209,
-          "amount": 404356.0
-        },
-        {
-          "ts_code": "002368.SZ",
-          "pct_chg": 8.381,
-          "amount": 2171512.32
-        }
-      ],
-      "strategy_candidates": [],
-      "action_summary": "市场主线已形成，策略侧需要补抓龙头/扩散股"
-    },
-    {
-      "industry": "通信设备",
+      "industry": "矿物制品",
       "kind": "market_only",
       "action": "增配",
       "reason": "市场已经形成主线，但策略侧覆盖不足，应补抓代表股。",
       "market_rank": 10.0,
       "strategy_rank": null,
-      "market_heat": 0.6400270983925235,
+      "market_heat": 0.6389163862075056,
       "strategy_heat": null,
-      "trend_signal": "降温",
+      "trend_signal": "升温",
       "market_hot_stocks": [
         {
-          "ts_code": "603712.SH",
-          "pct_chg": 10.0318,
-          "amount": 1034447.17
+          "ts_code": "000795.SZ",
+          "pct_chg": 10.0327,
+          "amount": 1589851.52
         },
         {
-          "ts_code": "688036.SH",
-          "pct_chg": 0.5565,
-          "amount": 560500.42
+          "ts_code": "688077.SH",
+          "pct_chg": 8.0603,
+          "amount": 278052.64
         },
         {
-          "ts_code": "301608.SZ",
-          "pct_chg": 0.2918,
-          "amount": 314035.74
+          "ts_code": "603072.SH",
+          "pct_chg": 1.8808,
+          "amount": 330044.58
         }
       ],
       "strategy_candidates": [],
@@ -1455,15 +1427,31 @@
     },
     {
       "industry": "银行",
-      "kind": "strategy_only",
-      "action": "回避",
-      "reason": "策略候选出现，但市场主线未确认，暂不作为重点方向。",
-      "market_rank": null,
+      "kind": "overlap",
+      "action": "观察",
+      "reason": "市场主线与策略候选同时命中，优先看持续性与分化强度。",
+      "market_rank": 4.0,
       "strategy_rank": 1.0,
-      "market_heat": null,
+      "market_heat": 0.6760954907729363,
       "strategy_heat": 0.586931566292232,
-      "trend_signal": "降温",
-      "market_hot_stocks": [],
+      "trend_signal": "升温",
+      "market_hot_stocks": [
+        {
+          "ts_code": "601577.SH",
+          "pct_chg": 2.775,
+          "amount": 253863.68
+        },
+        {
+          "ts_code": "002948.SZ",
+          "pct_chg": 2.5836,
+          "amount": 270946.4
+        },
+        {
+          "ts_code": "002966.SZ",
+          "pct_chg": 2.4211,
+          "amount": 393582.72
+        }
+      ],
       "strategy_candidates": [
         {
           "stock_code": "001227",
@@ -1499,7 +1487,7 @@
           "cumulative_return_pct": null
         }
       ],
-      "action_summary": "策略存在但市场未确认，只做跟踪不做主配"
+      "action_summary": "市场与策略一致，继续跟踪确认度更高的标的"
     },
     {
       "industry": "化工原料",
@@ -1765,10 +1753,10 @@
       "label": "上证指数",
       "source_kind": "exact_close",
       "provider": "akshare_sina_daily",
-      "close": 3603.057,
-      "prev_close": 3624.261,
-      "change_pct": -0.5851,
-      "as_of": "20261222",
+      "close": 3578.627,
+      "prev_close": 3603.057,
+      "change_pct": -0.678,
+      "as_of": "20261223",
       "bar_count": 1,
       "source_error": null
     },
@@ -1778,10 +1766,10 @@
       "label": "深证成指",
       "source_kind": "exact_close",
       "provider": "akshare_sina_daily",
-      "close": 10621.371,
-      "prev_close": 10833.033,
-      "change_pct": -1.9539,
-      "as_of": "20261222",
+      "close": 10437.285,
+      "prev_close": 10621.371,
+      "change_pct": -1.7332,
+      "as_of": "20261223",
       "bar_count": 1,
       "source_error": null
     },
@@ -1791,10 +1779,10 @@
       "label": "创业板指",
       "source_kind": "exact_close",
       "provider": "akshare_sina_daily",
-      "close": 2284.842,
-      "prev_close": 2365.32,
-      "change_pct": -3.4024,
-      "as_of": "20261222",
+      "close": 2227.326,
+      "prev_close": 2284.842,
+      "change_pct": -2.5173,
+      "as_of": "20261223",
       "bar_count": 1,
       "source_error": null
     },
