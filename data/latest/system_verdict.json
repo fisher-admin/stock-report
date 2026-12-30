@@ -1,6 +1,6 @@
 {
   "schema_version": "system_verdict.v2",
-  "generated_at": "2026-12-29T12:01:58+08:00",
+  "generated_at": "2026-12-30T08:01:16+08:00",
   "run": {
     "run_id": "stock-20261117T113000Z",
     "started_at": "2026-11-17T11:30:00Z",
@@ -25,9 +25,9 @@
   },
   "dates": {
     "decision_trade_date": "20261117",
-    "market_data_trade_date": "20261228",
+    "market_data_trade_date": "20261229",
     "price_trade_date": "20261117",
-    "generated_at": "2026-12-29T12:01:58+08:00"
+    "generated_at": "2026-12-30T08:01:16+08:00"
   },
   "date_contract": {
     "status": "block",
@@ -36,9 +36,9 @@
     "summary": "关键日期口径未闭环",
     "checked_fields": {
       "decision_trade_date": "20261117",
-      "market_data_trade_date": "20261228",
+      "market_data_trade_date": "20261229",
       "price_trade_date": "20261117",
-      "generated_at": "2026-12-29T12:01:58+08:00",
+      "generated_at": "2026-12-30T08:01:16+08:00",
       "strategy_trade_date": "20261117",
       "candidate_trade_date": "20261117",
       "review_trade_date": "20261117",
@@ -49,7 +49,7 @@
         "code": "MARKET_DATA_TRADE_DATE_MISMATCH",
         "field": "market_data_trade_date",
         "expected": "20261117",
-        "actual": "20261228",
+        "actual": "20261229",
         "message": "market_data_trade_date 与 decision_trade_date 不一致"
       }
     ],
@@ -64,9 +64,9 @@
       "summary": "关键日期口径未闭环",
       "checked_fields": {
         "decision_trade_date": "20261117",
-        "market_data_trade_date": "20261228",
+        "market_data_trade_date": "20261229",
         "price_trade_date": "20261117",
-        "generated_at": "2026-12-29T12:01:58+08:00",
+        "generated_at": "2026-12-30T08:01:16+08:00",
         "strategy_trade_date": "20261117",
         "candidate_trade_date": "20261117",
         "review_trade_date": "20261117",
@@ -77,43 +77,43 @@
           "code": "MARKET_DATA_TRADE_DATE_MISMATCH",
           "field": "market_data_trade_date",
           "expected": "20261117",
-          "actual": "20261228",
+          "actual": "20261229",
           "message": "market_data_trade_date 与 decision_trade_date 不一致"
         }
       ]
     },
     "market_gate": {
-      "status": "warn",
+      "status": "pass",
       "hard_blocking": false,
       "passed": true,
       "downstream_allowed": true,
-      "summary": "市场可继续看，但只适合谨慎模式。",
+      "summary": "市场环境允许继续评估策略与候选。",
       "evidence": {
-        "regime": "谨慎",
-        "risk_score": 65,
+        "regime": "中性",
+        "risk_score": 50,
         "midday_available": true,
         "midday_source": "published",
         "focus_sectors": [
           "机床制造",
-          "矿物制品",
+          "通信设备",
+          "软件服务",
           "机械基件",
-          "电气设备",
-          "银行"
+          "航空"
         ]
       },
       "blockers": []
     },
     "strategy_gate": {
-      "status": "pass",
+      "status": "warn",
       "hard_blocking": false,
       "passed": true,
       "downstream_allowed": true,
-      "summary": "启动前夕已激活。",
+      "summary": "启动前夕仍处于观察态。",
       "evidence": {
         "strategy_id": "prebreakout_v41",
         "strategy_name": "启动前夕 v4.3 对照",
-        "activation": "active",
-        "market_overlap_count": 3,
+        "activation": "watch",
+        "market_overlap_count": 1,
         "top20_count": 20,
         "avg_quant_score": 79.65,
         "avg_ai_score": 59.5
@@ -163,11 +163,11 @@
         "freshness_gate"
       ],
       "warning_gates": [
-        "market_gate",
+        "strategy_gate",
         "candidate_gate"
       ],
       "passed_gates": [
-        "strategy_gate"
+        "market_gate"
       ]
     },
     "next_step": {
@@ -218,18 +218,18 @@
   "source_lineage": {
     "market_state": {
       "source_file": "report://data/latest/market_state.json",
-      "latest_trade_date": "20261228",
-      "generated_at": "2026-12-29 12:00:58"
+      "latest_trade_date": "20261229",
+      "generated_at": "2026-12-30 08:00:16"
     },
     "strategy_state": {
       "source_file": "report://data/latest/strategy_state.json",
       "latest_trade_date": "20261117",
-      "generated_at": "2026-12-29 12:00:58"
+      "generated_at": "2026-12-30 08:00:16"
     },
     "candidate_state": {
       "source_file": "report://data/latest/candidate_state.json",
       "latest_trade_date": "20261117",
-      "generated_at": "2026-12-29 12:00:58"
+      "generated_at": "2026-12-30 08:00:16"
     },
     "review_state": {
       "source_file": "report://data/latest/review_state.json",
@@ -238,7 +238,7 @@
     },
     "research_state": {
       "source_file": "report://data/latest/research_state.json",
-      "generated_at": "2026-12-29 12:01:58"
+      "generated_at": "2026-12-30 08:01:15"
     },
     "validation_report": {
       "source_file": "workspace://stock_data/03-working/health/validation_report.json",
